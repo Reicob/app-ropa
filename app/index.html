@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Mi armario</title>
+<meta name="claude:search" content="Armario virtual en español. Se graba un vídeo de la ropa o se cargan fotos, se confirma cada prenda encontrada, se recorta el fondo y cada prenda queda colgada en su barra por categoría. Permite crear outfits a mano sobre un tablero, pedir combinaciones y guardarlas. También: closet, guardarropa, organizador de ropa.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Gabarito:wght@600;700&display=swap">
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+<header>
+  <h1>Mi armario</h1>
+  <nav aria-label="Secciones">
+    <a href="#armario">Armario</a><a href="#crear">Crear outfit</a><a href="#outfits">Guardados</a>
+  </nav>
+  <claude-header></claude-header>
+</header>
+<p id="aviso" role="status" hidden></p>
+<div id="progreso" hidden><span role="status"></span><progress max="1" value="0"></progress></div>
+
+<main>
+  <section id="v-armario">
+    <div class="barra">
+      <button id="b-video" class="fuerte">Grabar o subir vídeo</button>
+      <button id="b-fotos">Añadir fotos</button>
+      <button id="b-carpeta">Añadir carpeta</button>
+      <button id="b-etiquetar" hidden>Etiquetar con Claude</button>
+      <input id="f-buscar" type="search" placeholder="Buscar prenda" aria-label="Buscar prenda">
+      <select id="f-color" aria-label="Color"></select>
+      <select id="f-temporada" aria-label="Temporada"></select>
+    </div>
+    <input id="i-video" type="file" accept="video/*" hidden>
+    <input id="i-cambio" type="file" accept="image/*" hidden>
+    <input id="i-carpeta" type="file" webkitdirectory multiple hidden>
+    <input id="i-fotos" type="file" accept="image/*" multiple hidden>
+    <div id="revisar"></div>
+    <div id="barras"><p class="nota">Abriendo el armario…</p></div>
+  </section>
+
+  <section id="v-crear" hidden>
+    <div class="taller">
+      <div>
+        <div id="tablero" aria-label="Outfit en curso"></div>
+        <ul id="puestas"></ul>
+        <div class="barra">
+          <input id="c-nombre" placeholder="Nombre del outfit" aria-label="Nombre del outfit" maxlength="60">
+          <button id="b-guardar" class="fuerte">Guardar</button>
+          <button id="b-vaciar">Vaciar</button>
+        </div>
+      </div>
+      <div>
+        <div class="barra">
+          <select id="c-temporada" aria-label="Temporada del outfit"></select>
+          <select id="c-estilo" aria-label="Estilo del outfit"></select>
+          <button id="b-combinar" class="fuerte">Combinar por mí</button>
+        </div>
+        <form id="pedir" class="barra" hidden>
+          <input id="c-ocasion" placeholder="Ocasión: cena, oficina, viaje…" aria-label="Ocasión" maxlength="120">
+          <button>Pedir ideas a Claude</button>
+        </form>
+        <div id="ideas"></div>
+        <div id="cajones" class="barra" role="group" aria-label="Categoría"></div>
+        <div id="bandeja"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="v-outfits" hidden><div id="guardados"></div></section>
+</main>
+
+<dialog id="ficha" aria-label="Ficha de la prenda">
+  <form method="dialog">
+    <img id="p-foto" alt="">
+    <div>
+      <label>Nombre <input id="p-nombre" maxlength="60" required></label>
+      <label>Categoría <select id="p-categoria"></select></label>
+      <label>Color <select id="p-color"></select></label>
+      <fieldset><legend>Estilo</legend><div id="p-estilos"></div></fieldset>
+      <fieldset><legend>Temporada</legend><div id="p-temporadas"></div></fieldset>
+      <label class="casilla" id="p-fondo-l"><input type="checkbox" id="p-fondo"> Mostrar la foto original, con fondo</label>
+      <div class="barra">
+        <button id="p-guardar" value="guardar" class="fuerte">Guardar</button>
+        <button id="p-usar" value="usar">Usar en un outfit</button>
+        <button value="cerrar" formnovalidate>Cancelar</button>
+        <button type="button" id="p-borrar" class="peligro">Eliminar</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,174 @@
+// Datos y reglas del armario. Sin DOM: se prueba con `node --test`.
+
+export const CATEGORIAS = [
+  { id: "arriba", nombre: "Camisetas y camisas", cuelga: true },
+  { id: "capa", nombre: "Jerséis y sudaderas", cuelga: true },
+  { id: "abrigo", nombre: "Chaquetas y abrigos", cuelga: true },
+  { id: "vestido", nombre: "Vestidos y monos", cuelga: true },
+  { id: "abajo", nombre: "Pantalones y faldas", cuelga: true },
+  { id: "calzado", nombre: "Calzado", cuelga: false },
+  { id: "complemento", nombre: "Complementos", cuelga: false },
+];
+export const COLORES = {
+  negro: "#1b1b1d", blanco: "#ffffff", gris: "#8c8f94", beige: "#d9c6a5", marrón: "#7a4f2e",
+  "azul marino": "#1d2b53", azul: "#2f6fde", verde: "#3b8b4e", amarillo: "#f2c230",
+  naranja: "#ee7b28", rojo: "#cf2a30", rosa: "#ee8fb0", morado: "#7a4bb0",
+};
+export const ESTILOS = ["casual", "elegante", "deportivo", "trabajo", "fiesta"];
+export const TEMPORADAS = ["primavera", "verano", "otoño", "invierno"];
+export const MAX_COMPLEMENTOS = 3;
+
+const NEUTROS = new Set(["negro", "blanco", "gris", "beige", "marrón", "azul marino"]);
+const RUEDA = { rojo: 0, naranja: 1, amarillo: 2, verde: 4, azul: 7, morado: 9, rosa: 11 };
+const esCategoria = (id) => CATEGORIAS.some((c) => c.id === id);
+
+/** Nombre del color más parecido a un RGB de 0 a 255. */
+export function nombreColor(r, g, b) {
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  const v = max / 255, s = max ? d / max : 0;
+  let h = 0;
+  if (d) h = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h *= 60;
+  if (v < 0.2) return "negro";
+  if (s < 0.13) return v > 0.82 ? "blanco" : v < 0.3 ? "negro" : "gris";
+  if (h >= 190 && h < 260) return v < 0.45 ? (s < 0.25 ? "gris" : "azul marino") : "azul";
+  if (h >= 12 && h < 50 && s < 0.45 && v > 0.65) return "beige";
+  if (h >= 10 && h < 50 && v < 0.65) return "marrón";
+  if (h < 12 || h >= 345) return s < 0.5 && v > 0.7 ? "rosa" : "rojo";
+  if (h < 40) return "naranja";
+  if (h < 68) return "amarillo";
+  if (h < 190) return "verde";
+  if (h < 300) return "morado";
+  return "rosa";
+}
+
+/** Convierte en ficha válida lo que devuelva la IA; null si no sirve. */
+export function limpiarEtiquetas(e) {
+  if (!e || typeof e !== "object" || !esCategoria(e.categoria)) return null;
+  const lista = (v, validos) => (Array.isArray(v) ? validos.filter((x) => v.includes(x)) : []);
+  return {
+    nombre: String(e.nombre || "Prenda").trim().slice(0, 60) || "Prenda",
+    categoria: e.categoria,
+    ...(e.color in COLORES ? { color: e.color } : {}),
+    estilos: lista(e.estilos, ESTILOS),
+    temporadas: lista(e.temporadas, TEMPORADAS),
+  };
+}
+
+/** Añade una prenda al outfit y retira las que ocupan su sitio. */
+export function ponerPrenda(outfit, prenda) {
+  if (outfit.some((p) => p.id === prenda.id)) return outfit;
+  const fuera = (p) => {
+    if (prenda.categoria === "vestido") return ["vestido", "arriba", "abajo"].includes(p.categoria);
+    if (p.categoria === "vestido") return ["arriba", "abajo"].includes(prenda.categoria);
+    return prenda.categoria !== "complemento" && p.categoria === prenda.categoria;
+  };
+  let resto = outfit.filter((p) => !fuera(p));
+  if (prenda.categoria === "complemento") {
+    const comp = resto.filter((p) => p.categoria === "complemento");
+    if (comp.length >= MAX_COMPLEMENTOS) resto = resto.filter((p) => p !== comp[0]);
+  }
+  return [...resto, prenda];
+}
+
+export function armonia(a, b) {
+  if (!a || !b) return 0.6;
+  const na = NEUTROS.has(a), nb = NEUTROS.has(b);
+  if (na && nb) return a === b ? 0.7 : 0.85;
+  if (na || nb) return 1;
+  if (a === b) return 0.6;
+  const d = Math.abs(RUEDA[a] - RUEDA[b]), dist = Math.min(d, 12 - d);
+  return dist <= 1 ? 0.65 : dist >= 5 ? 0.45 : 0.2;
+}
+
+/** Nota de 0 a 1 según colores y estilos compartidos. */
+export function puntuar(outfit) {
+  let suma = 0, pares = 0;
+  for (let i = 0; i < outfit.length; i++)
+    for (let j = i + 1; j < outfit.length; j++) {
+      const a = outfit[i], b = outfit[j];
+      const ea = a.estilos || [], eb = b.estilos || [];
+      const estilo = !ea.length || !eb.length ? 0.6 : ea.some((x) => eb.includes(x)) ? 1 : 0.1;
+      suma += armonia(a.color, b.color) * 0.5 + estilo * 0.5;
+      pares++;
+    }
+  return pares ? suma / pares : 0;
+}
+
+/**
+ * Propone un outfit. Respeta `fijas`, filtra por temporada y estilo cuando hay
+ * con qué, y evita repetir la combinación `anterior`.
+ */
+export function sugerir(prendas, { fijas = [], temporada = "", estilo = "", anterior = [], azar = Math.random } = {}) {
+  const vale = (p) =>
+    (!temporada || !p.temporadas?.length || p.temporadas.includes(temporada)) &&
+    (!estilo || !p.estilos?.length || p.estilos.includes(estilo));
+  const de = (cat) => {
+    const todas = prendas.filter((p) => p.categoria === cat);
+    const buenas = todas.filter(vale);
+    return buenas.length ? buenas : ["arriba", "abajo", "calzado"].includes(cat) ? todas : [];
+  };
+  const grupos = Object.fromEntries(CATEGORIAS.map((c) => [c.id, de(c.id)]));
+  const uno = (l) => l[Math.floor(azar() * l.length)];
+  const hay = (cat) => fijas.some((p) => p.categoria === cat);
+  const frio = temporada === "invierno" ? 0.9 : temporada === "verano" ? 0 : 0.45;
+  const clave = (o) => o.map((p) => p.id).sort().join();
+  const previa = clave(anterior);
+  let mejor = null, nota = -1;
+  for (let i = 0; i < 40; i++) {
+    let o = [...fijas];
+    const anadir = (cat, prob = 1) => {
+      if (!hay(cat) && grupos[cat].length && azar() < prob) o = ponerPrenda(o, uno(grupos[cat]));
+    };
+    const conjunto = grupos.arriba.length && grupos.abajo.length;
+    const conVestido = hay("vestido") ||
+      (!hay("arriba") && !hay("abajo") && grupos.vestido.length > 0 && (!conjunto || azar() < 0.3));
+    if (conVestido) anadir("vestido");
+    else { anadir("arriba"); anadir("abajo"); }
+    anadir("calzado");
+    anadir("capa", frio);
+    anadir("abrigo", frio);
+    anadir("complemento", 0.5);
+    const n = puntuar(o) + azar() * 0.3 - (clave(o) === previa ? 1 : 0);
+    if (o.length && n > nota) { mejor = o; nota = n; }
+  }
+  return mejor || [];
+}
+
+/** Posición de cada prenda en el tablero, en % de su ancho y su alto. */
+export function componer(outfit) {
+  const tiene = (c) => outfit.some((p) => p.categoria === c);
+  const izquierda = tiene("abrigo") || tiene("capa");
+  const derecha = tiene("complemento") || tiene("calzado");
+  const x = izquierda ? 35 : derecha ? 16 : 28;
+  const w = izquierda ? 38 : 46;
+  let n = 0;
+  return outfit.map((prenda) => {
+    const caja = {
+      arriba: [x, 4, w, 44], abajo: [x, tiene("arriba") ? 47 : 24, w, 49], vestido: [x, 5, w, 88],
+      abrigo: [2, 4, 34, tiene("capa") ? 46 : 58], capa: [2, tiene("abrigo") ? 52 : 8, 33, 42],
+      calzado: [izquierda ? 73 : 66, 74, izquierda ? 25 : 30, 21],
+    }[prenda.categoria] || [izquierda ? 75 : 68, 5 + 23 * n++, izquierda ? 22 : 27, 20];
+    return { prenda, caja };
+  });
+}
+
+/** Dos fotogramas, en grises, que muestran casi lo mismo. */
+export function esParecida(a, b) {
+  let suma = 0;
+  for (let i = 0; i < a.length; i++) suma += Math.abs(a[i] - b[i]);
+  return suma / a.length < 7;
+}
+
+/** Valida lo que la IA dice haber visto en un vídeo de `total` fotogramas. */
+export function limpiarHallazgos(r, total) {
+  return (Array.isArray(r) ? r : []).flatMap((e) => {
+    const ficha = limpiarEtiquetas(e);
+    const vistas = (Array.isArray(e?.vistas) ? e.vistas : []).filter((v) => {
+      const { foto, caja } = v || {};
+      return Number.isInteger(foto) && foto >= 0 && foto < total && Array.isArray(caja) && caja.length === 4 &&
+      caja.every((n) => Number.isFinite(n) && n >= 0 && n <= 1000) && caja[2] - caja[0] > 30 && caja[3] - caja[1] > 30;
+    }).slice(0, 3);
+    return ficha && vistas.length ? [{ ...ficha, vistas, repetida: typeof e.repetida === "string" ? e.repetida.slice(0, 60) : "" }] : [];
+  });
+}

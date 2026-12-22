@@ -1,0 +1,9 @@
+{
+  "name": "app-ropa",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "npx --yes http-server app -p 8080",
+    "test": "node --test"
+  }
+}

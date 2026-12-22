@@ -1,0 +1,118 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#ffffff, #14151b);
+  --ink: light-dark(#15161c, #f2f2f5);
+  --suave: light-dark(#5d606c, #a7aab8);
+  --panel: light-dark(#f1f1f4, #20222b);
+  --linea: light-dark(#d5d6dd, #393c49);
+  --azul: light-dark(#1f3fe0, #2a45d6);
+  --enlace: light-dark(#1f3fe0, #9fb0ff);
+  --rojo: light-dark(#c8331a, #ff8a70);
+  --barra: light-dark(#9da0ad, #6c7080);
+  --tablero: light-dark(#e6e8f0, #cfd2dc);
+}
+:root[data-theme=light] { color-scheme: light }
+:root[data-theme=dark] { color-scheme: dark }
+* { box-sizing: border-box; min-width: 0 }
+[hidden] { display: none !important }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 Figtree, system-ui, sans-serif; overflow-x: clip }
+h1, h2, h3 { font-family: Gabarito, Figtree, sans-serif; line-height: 1.05; margin: 0 }
+header { background: var(--azul); color: #fff; display: flex; flex-wrap: wrap; align-items: end; gap: 12px 32px; padding: 24px max(4vw, 16px) 0; --claude-color: #fff; --claude-background: transparent }
+h1 { font-size: clamp(32px, 5vw, 46px); padding-bottom: 14px }
+nav { display: flex; gap: 4px; flex: 1 }
+nav a { color: #fff; text-decoration: none; font-weight: 600; padding: 11px 14px; border-radius: 10px 10px 0 0; white-space: nowrap }
+nav a:hover { background: #ffffff26 }
+nav a[aria-current] { background: var(--bg); color: var(--ink) }
+claude-header { padding-bottom: 8px }
+main { max-width: 1320px; margin: auto; padding: 20px max(4vw, 16px) 72px }
+.barra { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px }
+button, select, input:not([type=checkbox], [type=file]) { font: inherit; font-size: 16px; min-height: 44px; border: 1px solid var(--linea); border-radius: 10px; background: var(--bg); color: var(--ink); padding: 8px 14px }
+button { cursor: pointer; font-weight: 600 }
+button:hover { border-color: var(--ink) }
+button:disabled { opacity: .5; cursor: default }
+.fuerte { background: var(--azul); border-color: var(--azul); color: #fff }
+.peligro { color: var(--rojo) }
+button[aria-pressed=true] { background: var(--ink); color: var(--bg) }
+:focus-visible { outline: 3px solid var(--enlace); outline-offset: 2px }
+input[type=search] { flex: 1 1 160px }
+.nota { color: var(--suave); max-width: 60ch }
+#aviso { margin: 0; padding: 12px max(4vw, 16px); background: var(--panel); white-space: pre-line }
+#progreso { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 10px max(4vw, 16px); background: var(--panel) }
+progress { flex: 1 1 160px; accent-color: var(--azul) }
+
+/* Cada fila de prendas dibuja su propia barra (o balda) como fondo repetido. */
+.seccion { margin: 26px 0 0 }
+.seccion h2 { font-size: 23px; display: flex; gap: 10px; align-items: baseline }
+.seccion h2 span { font: 500 15px Figtree, sans-serif; color: var(--suave) }
+.colgadas { --alto: 250px; display: grid; grid-template-columns: repeat(auto-fill, minmax(142px, 1fr)); grid-auto-rows: var(--alto); column-gap: 10px; margin-top: 12px; background: linear-gradient(var(--barra) 0 6px, transparent 6px) 0 8px / 100% var(--alto) }
+.balda { --alto: 206px; background: linear-gradient(var(--barra) 0 6px, transparent 6px) 0 156px / 100% var(--alto) }
+.prenda { position: relative; display: flex; flex-direction: column; border: 0; background: none; padding: 0 4px; text-align: center; font-weight: 500 }
+.prenda svg { width: 72px; height: 40px; flex: none; margin: 0 auto -8px; stroke: var(--barra) }
+.prenda img { height: 164px; width: 100%; object-fit: contain; object-position: top; transition: transform .2s; transform-origin: top }
+.balda .prenda img { height: 154px; object-position: bottom }
+.prenda:hover img { transform: rotate(-2deg) }
+.prenda span { margin-top: auto; padding-bottom: 14px; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.balda .prenda span { padding-bottom: 12px }
+.prenda img:not(.foto), .pieza img:not(.foto) { filter: drop-shadow(0 3px 4px #0004) }
+.foto { border-radius: 8px }
+
+.dudas { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; margin: 14px 0 30px }
+.duda { background: var(--panel); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 8px }
+.duda img { width: 100%; height: 210px; object-fit: contain; background: var(--tablero); border-radius: 10px; padding: 8px }
+.duda :is(input:not([type=file]), select) { width: 100% }
+.duda p { margin: 0; font-size: 15px }
+.duda a { color: var(--enlace) }
+.duda .barra { margin: 0 }
+.duda .barra button { flex: 1 1 auto; font-size: 15px; padding: 8px 10px }
+
+.vacio { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 28px; align-items: center; padding: 16px 0 }
+.vacio h2 { font-size: clamp(28px, 4vw, 40px); margin-bottom: 12px }
+.vacio svg { width: 100%; max-height: 400px }
+
+.taller { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px }
+#tablero { position: relative; aspect-ratio: 1; max-height: 74vh; width: 100%; background: var(--tablero); border-radius: 18px; overflow: hidden }
+#tablero > p { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 24px; margin: 0; color: #4b4e5b }
+.pieza { position: absolute; padding: 0; border: 0; background: none; min-height: 0 }
+.pieza img { width: 100%; height: 100%; object-fit: contain }
+#puestas { list-style: none; margin: 12px 0; padding: 0 }
+#puestas li { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--linea); padding: 5px 0 }
+#puestas span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#puestas button { font-size: 14px; padding: 6px 12px }
+#c-nombre, #c-ocasion { flex: 1 1 170px }
+#cajones { margin-top: 18px }
+#cajones button { font-size: 14px; padding: 6px 12px }
+#bandeja { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px }
+#bandeja button { height: 128px; padding: 6px; background: var(--panel); border-color: transparent }
+#bandeja button[aria-pressed=true] { border: 3px solid var(--azul) }
+#bandeja img { width: 100%; height: 100%; object-fit: contain }
+.idea { background: var(--panel); border-radius: 14px; padding: 14px; margin-bottom: 10px }
+.idea p { margin: 6px 0 10px }
+
+#guardados { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 24px }
+#guardados article > div:first-child { position: relative; aspect-ratio: 1; background: var(--tablero); border-radius: 16px; overflow: hidden }
+#guardados h2 { font-size: 20px; margin: 12px 0 8px; overflow-wrap: anywhere }
+
+dialog { border: 0; border-radius: 18px; background: var(--bg); color: var(--ink); width: min(780px, calc(100vw - 24px)); padding: 20px }
+dialog::backdrop { background: #0009 }
+dialog form { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 22px }
+dialog img { width: 100%; max-height: 420px; object-fit: contain; background: var(--tablero); border-radius: 12px; padding: 10px }
+dialog label { display: block; margin-bottom: 12px; font-weight: 600 }
+dialog label > :is(input:not([type=checkbox]), select) { display: block; width: 100%; font-weight: 400 }
+fieldset { border: 0; padding: 0; margin: 0 0 12px }
+legend { font-weight: 600; padding: 0 }
+fieldset div { display: flex; flex-wrap: wrap; gap: 0 16px }
+fieldset label, .casilla { font-weight: 400; margin: 0; min-height: 40px; display: flex; align-items: center; gap: 8px }
+input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--azul) }
+dialog .barra { margin: 10px 0 0 }
+
+@media (max-width: 680px) {
+  header { gap: 0 12px }
+  h1 { flex: 1 }
+  nav { order: 3; flex: 1 0 100% }
+  nav a { flex: 1; text-align: center; padding: 11px 4px }
+  #b-carpeta { display: none }
+  .taller, dialog form { grid-template-columns: minmax(0, 1fr) }
+  dialog img { max-height: 220px }
+  .colgadas { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)) }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important } }

@@ -1,0 +1,36 @@
+# App ropa
+
+Armario virtual: grabas un vídeo de tu ropa o cargas fotos, la app encuentra las prendas, recorta el fondo, las clasifica y te deja crear y guardar outfits.
+
+## Cómo funciona
+
+- **Vídeo.** Se eligen los fotogramas más nítidos (hasta 24), Claude localiza las prendas y cada una queda por confirmar, con otras imágenes para elegir.
+- **Fotos.** Cada foto se reduce, se recorta en el propio dispositivo y se cuelga en su categoría. Volver a cargar la misma carpeta solo añade las fotos nuevas.
+- **Clasificación.** Claude pone nombre, categoría, color, estilo y temporada. Todo se puede corregir tocando la prenda.
+- **Outfits.** A mano, con «Combinar por mí» (reglas de color, estilo y temporada, sin IA) o pidiendo ideas a Claude para una ocasión.
+
+## Dónde se ejecuta
+
+Es una web estática, sin compilación, en `app/`.
+
+| | Página de Claude | En local |
+|---|---|---|
+| Prendas y fotos | Base de datos y archivos de la página | IndexedDB de ese navegador |
+| Vídeo, clasificación e ideas con Claude | Sí, con la cuenta de quien la abre | No; se añaden fotos y se clasifican a mano |
+
+En local, con Node instalado: `npm start` y abre http://localhost:8080. Pruebas de las reglas: `npm test`.
+
+## Código
+
+- `app/js/modelo.js`: categorías, colores, reglas de combinación y disposición del tablero.
+- `app/js/datos.js`: almacenamiento, en la nube o en el navegador.
+- `app/js/fotos.js` y `recorte-worker.js`: importación y recorte.
+- `app/js/video.js`: fotogramas y recorte de cada prenda encontrada.
+- `app/js/ia.js`: peticiones a Claude.
+- `app/js/app.js`: interfaz.
+
+**No subas fotos de prendas a este repositorio.** `.gitignore` excluye `fotos/`.
+
+## Terceros
+
+En `app/vendor/`: [ONNX Runtime Web](https://www.npmjs.com/package/onnxruntime-web) 1.31.1 (MIT) y el modelo U²-Netp de [U²-Net](https://github.com/xuebinqin/U-2-Net) (Apache 2.0), tomado del paquete npm `@rmbg/model-u2netp` 0.0.1 y guardado en base64 dentro de `u2netp.js`.
