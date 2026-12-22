@@ -1,8 +1,10 @@
-import { CATEGORIAS, COLORES, ESTILOS, TEMPORADAS, componer, ponerPrenda, sugerir } from "./modelo.js";
+import {
+  CATEGORIAS, COLORES, ESTILOS, TEMPORADAS, componer, familiasPorComparar, hacerPrincipal, limpiarGrupos, ponerPrenda, separar, sugerir, unir,
+} from "./modelo.js";
 import { abrirAlmacen } from "./datos.js";
-import { huella, procesar } from "./fotos.js";
+import { girar, hojas, huella, procesar, recortarDentro } from "./fotos.js";
 import { fotogramas, recortarCaja } from "./video.js";
-import { buscarPrendas, etiquetar, fotosPorTanda, prepararIA, proponer, textoError } from "./ia.js";
+import { agrupar, buscarPrendas, etiquetar, fotosPorTanda, prepararIA, proponer, textoError } from "./ia.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -11,11 +13,13 @@ const opciones = (lista, vacia) =>
   `<option value="">${vacia}</option>` + lista.map((v) => `<option value="${v}">${mayus(v)}</option>`).join("");
 
 let almacen, ia = { texto: false, fotos: false };
-let prendas = [], pendientes = [], outfits = [], cargado = false, ocupado = false;
+let prendas = [], pendientes = [], uniones = [], outfits = [], cargado = false, ocupado = false;
 let borrador = [], fijas = new Set(), editando = null, cajon = "arriba", ideas = [], abierta = null;
 
-const porId = (id) => prendas.find((p) => p.id === id);
-const puestas = () => borrador.map(porId).filter((p) => p?.categoria);
+// Una prenda unida a otra sigue respondiendo por su id.
+const porId = (id) => prendas.find((p) => p.id === id) || prendas.find((p) => p.vistas?.some((v) => v.id === id));
+const reales = (ids) => [...new Set(ids.map(porId))].filter((p) => p?.categoria);
+const puestas = () => reales(borrador);
 const refFoto = (p) => (p.recorte && !p.conFondo ? p.recorte : p.original);
 const imagen = (p, alt = "") =>
   `<img loading="lazy" src="${esc(almacen.urlFoto(refFoto(p)))}" alt="${esc(alt)}"${p.recorte && !p.conFondo ? "" : ' class="foto"'}>`;
@@ -55,7 +59,7 @@ function pintarArmario() {
     (!temp || !p.temporadas?.length || p.temporadas.includes(temp)));
   const bloque = (nombre, cuelga, lista) => !lista.length ? "" :
     `<div class="seccion"><h2>${nombre} <span>${lista.length}</span></h2><div class="colgadas${cuelga ? "" : " balda"}">${lista.map((p) =>
-      `<button class="prenda" data-prenda="${esc(p.id)}">${cuelga ? PERCHA : ""}${imagen(p)}<span>${esc(p.nombre)}</span></button>`).join("")}</div></div>`;
+      `<button class="prenda" data-prenda="${esc(p.id)}">${cuelga ? PERCHA : ""}${imagen(p)}${p.vistas?.length ? `<i title="Fotos">${p.vistas.length + 1}</i>` : ""}<span>${esc(p.nombre)}</span></button>`).join("")}</div></div>`;
   $("barras").innerHTML =
     bloque("Sin clasificar", false, vistas.filter((p) => !p.categoria)) +
     CATEGORIAS.map((c) => bloque(c.nombre, c.cuelga, vistas.filter((p) => p.categoria === c.id))).join("") ||
@@ -63,6 +67,7 @@ function pintarArmario() {
 }
 const pintarBotonEtiquetar = () => {
   $("b-etiquetar").hidden = !ia.fotos || ocupado || !prendas.some((p) => !p.categoria);
+  $("b-revisar").hidden = !ia.fotos || ocupado || pendientesDeUnir().length > 0 || !prendas.some((p) => p.categoria && !p.revisada);
 };
 
 async function importar(archivos) {
@@ -72,7 +77,7 @@ async function importar(archivos) {
   ocupado = true;
   avisar("");
   pintarBotonEtiquetar();
-  const nuevas = [], ilegibles = [], conocidas = new Set(prendas.map((p) => p.id));
+  const nuevas = [], ilegibles = [], conocidas = new Set(prendas.flatMap((p) => [p.id, ...(p.vistas || []).map((v) => v.id)]));
   let repetidas = 0, sinRecorte = 0, guardado = true;
   for (const [i, f] of imagenes.entries()) {
     progreso(`Recortando foto ${i + 1} de ${imagenes.length}`, i / imagenes.length);
@@ -102,7 +107,10 @@ async function importar(archivos) {
   if (sinRecorte) notas.push(`Se muestran con su fondo porque no se han podido recortar: ${sinRecorte}.`);
   if (ilegibles.length) notas.push(`No se han podido abrir: ${ilegibles.join(", ")}. Si son HEIC, conviértelas a JPG.`);
   if (nuevas.length && !ia.fotos) notas.push("Toca cada prenda para indicar su categoría.");
-  if (nuevas.length && ia.fotos) await etiquetarTodas(nuevas, notas);
+  if (nuevas.length && ia.fotos) {
+    await etiquetarTodas(nuevas, notas);
+    await buscarRepetidas(new Set(nuevas.map((n) => n.prenda.id)), notas);
+  }
   ocupado = false;
   progreso("");
   if (guardado) avisar(notas.join("\n"));
@@ -117,10 +125,11 @@ async function etiquetarTodas(lista, notas) {
     const tanda = lista.slice(i, i + n);
     try {
       const fichas = await etiquetar(tanda.map((t) => t.foto));
-      for (const [j, ficha] of fichas.entries()) {
+      for (const [j, { ficha, ajuste }] of fichas.entries()) {
         const actual = porId(tanda[j].prenda.id);
-        if (!ficha) sin++;
-        else if (actual && !actual.categoria) await almacen.guardar("prendas", { ...actual, ...ficha });
+        if (!ficha) { sin++; continue; }
+        if (!actual) continue;
+        await ajustar({ ...actual, ...(actual.categoria ? {} : ficha) }, ajuste);
       }
     } catch (e) {
       notas.push(textoError(e));
@@ -129,6 +138,54 @@ async function etiquetarTodas(lista, notas) {
     }
   }
   if (sin) notas.push(`Sin clasificar: ${sin}. Toca cada una para elegir su categoría, o vuelve a intentarlo con Claude.`);
+}
+
+const leerFoto = async (ref) => (await fetch(almacen.urlFoto(ref))).blob();
+
+/** Endereza la foto o recorta solo la prenda, guarda el resultado y retira los archivos que sustituye. */
+async function ajustar(prenda, { giro = 0, caja = null }) {
+  const nueva = { ...prenda, revisada: true };
+  if (giro) {
+    nueva.original = await almacen.subirFoto(await girar(await leerFoto(prenda.original), giro));
+    if (prenda.recorte) nueva.recorte = await almacen.subirFoto(await girar(await leerFoto(prenda.recorte), giro));
+  } else if (caja) {
+    const recorte = await recortarDentro(await leerFoto(prenda.original), caja);
+    if (recorte) nueva.recorte = await almacen.subirFoto(recorte);
+  }
+  await almacen.guardar("prendas", nueva);
+  for (const k of ["original", "recorte"]) if (prenda[k] && prenda[k] !== nueva[k]) await almacen.borrarFoto(prenda[k]).catch(() => {});
+  return nueva;
+}
+
+async function buscarRepetidas(nuevas, notas) {
+  const familias = familiasPorComparar(prendas, nuevas, fotosPorTanda() * 9);
+  for (const [i, lista] of familias.entries()) {
+    progreso("Claude está buscando fotos de la misma prenda", i / familias.length);
+    try {
+      const fotos = [];
+      for (const p of lista) fotos.push(await leerFoto(p.original));
+      const grupos = limpiarGrupos(await agrupar(await hojas(fotos), lista), lista, nuevas, uniones);
+      for (const g of grupos) await almacen.guardar("uniones", { ...g, id: crypto.randomUUID(), estado: "pendiente" });
+    } catch (e) { notas.push(`No se han podido buscar prendas repetidas. ${textoError(e)}`); break; }
+  }
+  const n = pendientesDeUnir().length;
+  if (n) notas.push(`Posibles prendas repetidas: ${n}. Confirma si son la misma.`);
+}
+
+async function revisarFotos() {
+  if (ocupado) return;
+  ocupado = true;
+  pintarBotonEtiquetar();
+  const lista = [], notas = [];
+  progreso("Preparando las fotos");
+  try {
+    for (const prenda of prendas.filter((p) => p.categoria && !p.revisada)) lista.push({ prenda, foto: await leerFoto(prenda.original) });
+    await etiquetarTodas(lista, notas);
+  } catch { notas.push("No se han podido leer las fotos guardadas."); }
+  ocupado = false;
+  progreso("");
+  avisar(notas.join("\n") || "Recortes revisados.");
+  pintarBotonEtiquetar();
 }
 
 async function etiquetarPendientes() {
@@ -140,13 +197,68 @@ async function etiquetarPendientes() {
   try {
     const lista = [];
     for (const prenda of prendas.filter((p) => !p.categoria))
-      lista.push({ prenda, foto: await (await fetch(almacen.urlFoto(prenda.original))).blob() });
+      lista.push({ prenda, foto: await leerFoto(prenda.original) });
     await etiquetarTodas(lista, notas);
   } catch { notas.push("No se han podido leer las fotos guardadas."); }
   ocupado = false;
   progreso("");
   avisar(notas.join("\n"));
   pintarBotonEtiquetar();
+}
+
+// ---------- Uniones ----------
+const deUnion = (u) => reales(u.ids);
+const pendientesDeUnir = () => uniones.filter((u) => u.estado === "pendiente" && deUnion(u).length > 1);
+
+function pintarUniones() {
+  if (!cargado) return;
+  const lista = pendientesDeUnir();
+  // Las casillas que se hayan cambiado sobreviven a que lleguen datos nuevos.
+  const antes = new Map([...document.querySelectorAll("#uniones input")].map((e) => [e.id, e.checked]));
+  const marca = (id, defecto) => (antes.get(id) ?? defecto ? " checked" : "");
+  $("uniones").innerHTML = !lista.length ? "" :
+    `<div class="seccion"><h2>¿Es la misma prenda? <span>${lista.length} por revisar</span></h2>
+<p class="nota">Al unirlas, la prenda cuelga una sola vez y guarda todas sus fotos. Después puedes separarlas desde su ficha.</p>
+${lista.length > 1 ? '<button data-union-accion="todas">Unir todas</button>' : ""}
+${lista.map((u) => {
+      const suyas = deUnion(u), principal = porId(u.principal) || suyas[0];
+      return `<div class="union" data-union="${esc(u.id)}"><h3>${esc(principal.nombre)}</h3><div>${suyas.map((p) => {
+        const s = `u-${esc(u.id)}-${esc(p.id)}`;
+        return `<div>${imagen(p, p.nombre)}<label><input type="checkbox" id="${s}-si" value="${esc(p.id)}"${marca(`${s}-si`, true)}> Es la misma</label><label><input type="radio" id="${s}-pr" name="pr-${esc(u.id)}" value="${esc(p.id)}"${marca(`${s}-pr`, p === principal)}> Principal</label></div>`;
+      }).join("")}</div><div class="barra"><button class="fuerte" data-union-accion="si">Unir</button><button data-union-accion="no">No son la misma</button></div></div>`;
+    }).join("")}</div>`;
+}
+
+async function unirPrendas(principal, otras) {
+  const unida = unir(principal, otras);
+  await almacen.guardar("prendas", unida);
+  for (const p of otras) await almacen.borrar("prendas", p.id);
+  return unida;
+}
+async function resolverUnion(id, accion) {
+  const u = uniones.find((x) => x.id === id), tarjeta = document.querySelector(`[data-union="${CSS.escape(id)}"]`);
+  if (!u || !tarjeta) return true;
+  return intentar(async () => {
+    if (accion === "no") return almacen.guardar("uniones", { ...u, estado: "no" });
+    const marcadas = [...tarjeta.querySelectorAll("[type=checkbox]:checked")].map((e) => porId(e.value)).filter(Boolean);
+    const elegida = porId(tarjeta.querySelector("[type=radio]:checked")?.value);
+    const principal = marcadas.includes(elegida) ? elegida : marcadas[0];
+    if (marcadas.length < 2) return avisar("Marca al menos dos fotos de la misma prenda para unirlas.");
+    const unida = await unirPrendas(principal, marcadas.filter((p) => p !== principal));
+    await almacen.guardar("uniones", { ...u, estado: "unida" });
+    if (principal.id === u.principal && !principal.revisada && (u.giro || u.caja)) await ajustar(unida, u);
+  });
+}
+async function unirTodas() {
+  const lista = pendientesDeUnir().map((u) => u.id);
+  let bien = true;
+  for (const [i, id] of lista.entries()) {
+    progreso(`Uniendo ${i + 1} de ${lista.length}`, i / lista.length);
+    bien = await resolverUnion(id, "si");
+    if (!bien) break;
+  }
+  progreso("");
+  if (bien) avisar("Prendas unidas.");
 }
 
 // ---------- Vídeo y confirmación ----------
@@ -243,9 +355,38 @@ async function cambiarFoto(archivo) {
 }
 
 // ---------- Ficha ----------
+let vista = ""; // Id de la foto adicional que se está viendo; vacío para la principal.
 function verFotoFicha() {
-  const ref = abierta.recorte && !$("p-fondo").checked ? abierta.recorte : abierta.original;
+  const v = abierta.vistas?.find((x) => x.id === vista);
+  if (!v) vista = "";
+  const ref = v ? refFoto(v) : abierta.recorte && !$("p-fondo").checked ? abierta.recorte : abierta.original;
   $("p-foto").src = almacen.urlFoto(ref);
+  $("p-vistas").innerHTML = !abierta.vistas?.length ? "" : [{ ...abierta, id: "" }, ...abierta.vistas].map((x, i) =>
+    `<button type="button" data-vista="${esc(x.id)}" aria-pressed="${x.id === vista}" aria-label="Foto ${i + 1}">${imagen(x)}</button>`).join("");
+  $("p-principal").hidden = $("p-separar").hidden = !v;
+  $("p-girar").hidden = Boolean(v);
+  $("p-fondo-l").hidden = Boolean(v) || !abierta.recorte;
+  $("p-borrar").textContent = "Eliminar";
+}
+/** Aplica un cambio de fotos a la ficha abierta sin tocar lo que se esté escribiendo. */
+async function cambiarFicha(f) {
+  const botones = document.querySelectorAll("#ficha button");
+  botones.forEach((b) => { b.disabled = true; });
+  const p = abierta;
+  await intentar(async () => {
+    const nueva = await f(p);
+    if (abierta !== p) return;
+    abierta = nueva;
+    $("p-fondo").checked = Boolean(nueva.conFondo);
+    vista = "";
+  });
+  botones.forEach((b) => { b.disabled = false; });
+  if (abierta) { opcionesUnir(); verFotoFicha(); }
+}
+function opcionesUnir() {
+  const otras = prendas.filter((p) => p.id !== abierta.id && p.categoria === abierta.categoria);
+  $("p-unir").innerHTML = '<option value="">Es la misma que…</option>' + otras.map((p) => `<option value="${esc(p.id)}">${esc(p.nombre)}</option>`).join("");
+  $("p-unir-l").hidden = !otras.length;
 }
 function abrirFicha(p) {
   abierta = p;
@@ -257,8 +398,8 @@ function abrirFicha(p) {
   $("p-estilos").innerHTML = casillas("estilos", ESTILOS);
   $("p-temporadas").innerHTML = casillas("temporadas", TEMPORADAS);
   $("p-fondo").checked = p.conFondo;
-  $("p-fondo-l").hidden = !p.recorte;
-  $("p-borrar").textContent = "Eliminar";
+  vista = "";
+  opcionesUnir();
   verFotoFicha();
   $("ficha").returnValue = "";
   $("ficha").showModal();
@@ -280,12 +421,15 @@ async function cerrarFicha() {
   pintarCrear();
 }
 async function borrarPrenda() {
-  if ($("p-borrar").textContent === "Eliminar") { $("p-borrar").textContent = "Confirmar: eliminar"; return; }
-  const p = abierta;
+  const p = abierta, n = (p.vistas?.length || 0) + 1;
+  if ($("p-borrar").textContent === "Eliminar") {
+    $("p-borrar").textContent = n > 1 ? `Confirmar: eliminar con sus ${n} fotos` : "Confirmar: eliminar";
+    return;
+  }
   $("ficha").close("cerrar");
   await intentar(async () => {
     await almacen.borrar("prendas", p.id);
-    for (const ref of [p.original, p.recorte]) if (ref) await almacen.borrarFoto(ref);
+    await borrarFotos([p, ...(p.vistas || [])]);
   });
 }
 
@@ -354,7 +498,7 @@ async function guardarOutfit() {
 function pintarOutfits() {
   if (!cargado) return;
   $("guardados").innerHTML = outfits.map((o) => {
-    const lista = o.prendas.map(porId).filter((p) => p?.categoria), faltan = o.prendas.length - lista.length;
+    const lista = reales(o.prendas), faltan = o.prendas.filter((id) => !porId(id)?.categoria).length;
     return `<article><div>${tableroHTML(lista, "div")}</div><h2>${esc(o.nombre)}</h2>${faltan ? `<p class="nota">Prendas que ya no están en el armario: ${faltan}</p>` : ""}
 <div class="barra"><button data-abrir="${esc(o.id)}">Editar</button><button data-borrar="${esc(o.id)}" class="peligro">Eliminar</button></div></article>`;
   }).join("") || '<p class="nota">Aún no hay outfits guardados. Crea uno y aparecerá aquí.</p>';
@@ -400,6 +544,33 @@ function preparar() {
 
   $("p-fondo").onchange = verFotoFicha;
   $("p-borrar").onclick = borrarPrenda;
+  alPulsar("p-vistas", "vista", (id) => { vista = id; verFotoFicha(); });
+  $("p-girar").onclick = () => cambiarFicha((p) => ajustar(p, { giro: 90 }));
+  $("p-principal").onclick = () => cambiarFicha(async (p) => {
+    const nueva = hacerPrincipal(p, vista);
+    await almacen.guardar("prendas", nueva);
+    return nueva;
+  });
+  $("p-separar").onclick = () => cambiarFicha(async (p) => {
+    const [queda, sale] = separar(p, vista);
+    await almacen.guardar("prendas", sale);
+    await almacen.guardar("prendas", queda);
+    return queda;
+  });
+  $("p-unir-b").onclick = () => { const otra = prendas.find((p) => p.id === $("p-unir").value); if (otra) cambiarFicha((p) => unirPrendas(p, [otra])); };
+  $("b-revisar").onclick = revisarFotos;
+  $("uniones").addEventListener("click", async (ev) => {
+    const b = ev.target.closest("[data-union-accion]");
+    if (!b || ocupado) return;
+    ocupado = true;
+    pintarBotonEtiquetar();
+    document.querySelectorAll("#uniones button").forEach((x) => { x.disabled = true; });
+    if (b.dataset.unionAccion === "todas") await unirTodas();
+    else await resolverUnion(b.closest("[data-union]").dataset.union, b.dataset.unionAccion);
+    ocupado = false;
+    pintarUniones();
+    pintarBotonEtiquetar();
+  });
   $("ficha").onclose = cerrarFicha;
 
   const irACajon = (c) => { cajon = c; pintarCrear(); };
@@ -479,9 +650,9 @@ async function arrancar(estado = {}) {
     asignar(docs);
     if (deCache && !docs.length) return; // Aún no se sabe si está vacío de verdad.
     listos.add(col);
-    if (listos.size < 2) return;
+    if (listos.size < 3) return;
     if (!cargado) { cargado = true; clearTimeout(lento); avisar(""); }
-    pintarDudas(); pintarArmario(); pintarCrear(); pintarOutfits(); pintarBotonEtiquetar();
+    pintarUniones(); pintarDudas(); pintarArmario(); pintarCrear(); pintarOutfits(); pintarBotonEtiquetar();
   };
   const fallo = () => { clearTimeout(lento); avisar("Se ha perdido la conexión con el armario. Recarga la página."); };
   try {
@@ -491,6 +662,7 @@ async function arrancar(estado = {}) {
       prendas = d.filter((p) => !p.pendiente);
       pendientes = d.filter((p) => p.pendiente);
     }), fallo);
+    almacen.escuchar("uniones", recibir("uniones", (d) => { uniones = d; }), fallo);
     almacen.escuchar("outfits", recibir("outfits", (d) => { outfits = d.sort((a, b) => b.creado - a.creado); }), fallo);
   } catch (e) {
     clearTimeout(lento);

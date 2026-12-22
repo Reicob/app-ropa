@@ -65,6 +65,21 @@ progress { flex: 1 1 160px; accent-color: var(--azul) }
 .duda .barra { margin: 0 }
 .duda .barra button { flex: 1 1 auto; font-size: 15px; padding: 8px 10px }
 
+.union { background: var(--panel); border-radius: 16px; padding: 14px; margin-top: 12px }
+.union > div:first-of-type { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; margin: 10px 0 }
+.union img { width: 100%; height: 190px; object-fit: contain; background: var(--tablero); border-radius: 10px; padding: 6px }
+.union label { display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: 15px }
+.union h3 { font-size: 18px }
+.union .barra { margin: 0 }
+input[type=radio] { width: 20px; height: 20px; accent-color: var(--azul) }
+#p-vistas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px }
+#p-vistas button { width: 62px; height: 76px; padding: 3px; background: var(--tablero) }
+#p-vistas button[aria-pressed=true] { border: 3px solid var(--azul) }
+#p-vistas img { width: 100%; height: 100%; padding: 0; background: none; border-radius: 0 }
+#p-unir { flex: 1 1 120px }
+.prenda i { position: absolute; right: 8px; top: 48px; background: var(--ink); color: var(--bg); border-radius: 99px; padding: 1px 9px; font: 600 13px Figtree, sans-serif }
+.balda .prenda i { top: 8px }
+
 .vacio { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 28px; align-items: center; padding: 16px 0 }
 .vacio h2 { font-size: clamp(28px, 4vw, 40px); margin-bottom: 12px }
 .vacio svg { width: 100%; max-height: 400px }

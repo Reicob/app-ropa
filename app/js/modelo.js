@@ -160,14 +160,71 @@ export function esParecida(a, b) {
   return suma / a.length < 7;
 }
 
+const cajaValida = (c) => Array.isArray(c) && c.length === 4 &&
+  c.every((n) => Number.isFinite(n) && n >= 0 && n <= 1000) && c[2] - c[0] > 30 && c[3] - c[1] > 30;
+
+/** Cómo hay que tratar la foto de una prenda, según la IA. */
+export function limpiarAjuste(e) {
+  const puesta = e?.puesta === true;
+  return {
+    puesta,
+    giro: !puesta && [90, 180, 270].includes(e?.giro) ? e.giro : 0,
+    caja: puesta && cajaValida(e.caja) ? e.caja : null,
+  };
+}
+
+const FAMILIAS = [["arriba", "capa", "abrigo", "vestido"], ["abajo"], ["calzado"], ["complemento"]];
+
+/** Prendas entre las que buscar repetidas: las de cada familia con alguna nueva, las nuevas delante. */
+export function familiasPorComparar(prendas, nuevas, max) {
+  return FAMILIAS.map((f) => prendas.filter((p) => f.includes(p.categoria)))
+    .filter((l) => l.length > 1 && l.some((p) => nuevas.has(p.id)))
+    .map((l) => [...l.filter((p) => nuevas.has(p.id)), ...l.filter((p) => !nuevas.has(p.id))].slice(0, max));
+}
+
+/**
+ * Convierte los grupos que da la IA (índices de `lista`) en propuestas de unión.
+ * Ignora los que no tocan nada nuevo y los que ya se propusieron.
+ */
+export function limpiarGrupos(r, lista, nuevas, previas) {
+  const usadas = new Set();
+  return (Array.isArray(r) ? r : []).flatMap((g) => {
+    const ids = [...new Set(Array.isArray(g?.prendas) ? g.prendas : [])].map((n) => lista[n]?.id).filter((id) => id && !usadas.has(id));
+    const repetida = previas.some((u) => ids.every((id) => u.ids.includes(id)));
+    if (ids.length < 2 || repetida || !ids.some((id) => nuevas.has(id))) return [];
+    ids.forEach((id) => usadas.add(id));
+    const principal = lista[g.principal]?.id;
+    return [{ ids, principal: ids.includes(principal) ? principal : ids[0] }];
+  });
+}
+
+/** Une prendas en una: las demás quedan enteras dentro de `vistas`, para poder separarlas. */
+export function unir(principal, otras) {
+  const vistas = new Map((principal.vistas || []).map((v) => [v.id, v]));
+  for (const { vistas: suyas = [], ...p } of otras) for (const v of [p, ...suyas]) if (v.id !== principal.id) vistas.set(v.id, v);
+  return { ...principal, vistas: [...vistas.values()] };
+}
+
+/** Saca una vista de la prenda. Devuelve [la prenda, la que se separa]. */
+export function separar(prenda, id) {
+  return [{ ...prenda, vistas: prenda.vistas.filter((v) => v.id !== id) }, prenda.vistas.find((v) => v.id === id)];
+}
+
+const DE_FOTO = ["original", "recorte", "conFondo", "revisada"];
+/** Cambia la foto principal por la de una de sus vistas. */
+export function hacerPrincipal(prenda, id) {
+  const de = (p) => Object.fromEntries(DE_FOTO.map((k) => [k, p[k] ?? (k === "recorte" ? "" : false)]));
+  const vista = prenda.vistas.find((v) => v.id === id);
+  return { ...prenda, ...de(vista), vistas: prenda.vistas.map((v) => (v === vista ? { ...v, ...de(prenda) } : v)) };
+}
+
 /** Valida lo que la IA dice haber visto en un vídeo de `total` fotogramas. */
 export function limpiarHallazgos(r, total) {
   return (Array.isArray(r) ? r : []).flatMap((e) => {
     const ficha = limpiarEtiquetas(e);
     const vistas = (Array.isArray(e?.vistas) ? e.vistas : []).filter((v) => {
       const { foto, caja } = v || {};
-      return Number.isInteger(foto) && foto >= 0 && foto < total && Array.isArray(caja) && caja.length === 4 &&
-      caja.every((n) => Number.isFinite(n) && n >= 0 && n <= 1000) && caja[2] - caja[0] > 30 && caja[3] - caja[1] > 30;
+      return Number.isInteger(foto) && foto >= 0 && foto < total && cajaValida(caja);
     }).slice(0, 3);
     return ficha && vistas.length ? [{ ...ficha, vistas, repetida: typeof e.repetida === "string" ? e.repetida.slice(0, 60) : "" }] : [];
   });

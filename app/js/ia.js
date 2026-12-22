@@ -1,5 +1,5 @@
 // Lo que se le pide a Claude. Usa la cuenta de quien abre la página: no hay clave de API.
-import { CATEGORIAS, COLORES, ESTILOS, TEMPORADAS, limpiarEtiquetas, limpiarHallazgos } from "./modelo.js";
+import { CATEGORIAS, COLORES, ESTILOS, TEMPORADAS, limpiarAjuste, limpiarEtiquetas, limpiarHallazgos } from "./modelo.js";
 
 let sample = null, maxFotos = 0;
 
@@ -16,17 +16,34 @@ const CAMPOS = `- categoria: ${CATEGORIAS.map((c) => `${c.id} (${c.nombre})`).jo
 - estilos, uno o dos: ${ESTILOS.join(", ")}
 - temporadas en las que se lleva: ${TEMPORADAS.join(", ")}`;
 
-/** Etiqueta hasta `fotosPorTanda()` fotos. Devuelve una ficha, o null, por foto. */
+/** Etiqueta hasta `fotosPorTanda()` fotos. Devuelve { ficha, ajuste } por foto; la ficha es null si no se reconoce. */
 export async function etiquetar(fotos) {
   const r = await sample.json(
     `Hay ${fotos.length} foto(s), cada una de una prenda de ropa de un armario personal. Etiqueta la prenda principal de cada foto.
 Responde solo con un array JSON de ${fotos.length} objetos, en el mismo orden que las fotos:
-{"nombre": "nombre corto en español, p. ej. Camisa vaquera", "categoria": "...", "color": "...", "estilos": ["..."], "temporadas": ["..."]}
-${CAMPOS}`,
-    { images: fotos, modelTier: "quick" },
+{"nombre": "nombre corto en español, p. ej. Camisa vaquera", "categoria": "...", "color": "...", "estilos": ["..."], "temporadas": ["..."], "puesta": false, "giro": 0, "caja": [x0, y0, x1, y1]}
+${CAMPOS}
+- puesta: true si la lleva puesta una persona; false si la prenda está sola
+- giro: grados en sentido horario (0, 90, 180 o 270) que hay que girar la foto para que el cuello o la cintura de la prenda quede arriba
+- caja: rectángulo ajustado que encierra solo la prenda, sin cabeza, manos ni pies, en milésimas del ancho (x) y del alto (y) de la foto, con el origen arriba a la izquierda
+Si hay una persona, la prenda principal es la que más destaca: ignora la ropa interior y los calcetines.`,
+    { images: fotos },
   );
-  return fotos.map((_, i) => limpiarEtiquetas(Array.isArray(r) ? r[i] : null));
+  return fotos.map((_, i) => {
+    const e = Array.isArray(r) ? r[i] : null;
+    return { ficha: limpiarEtiquetas(e), ajuste: limpiarAjuste(e) };
+  });
 }
+
+/** Compara prendas en hojas de miniaturas numeradas. Devuelve [{ prendas: [índices], principal }]. */
+export const agrupar = (hojas, prendas) => sample.json(
+  `Estas ${hojas.length} hojas muestran ${prendas.length} fotos numeradas de ropa de una misma persona. A veces hay varias fotos de la misma prenda: extendida, puesta, por detrás o de lado. Encuentra qué fotos son de la misma prenda exacta.
+Fíjate en bordados, estampados, bolsillos, costuras, cierres y corte. La luz cambia mucho el color entre fotos: un azul marino puede parecer negro. Dos prendas parecidas pero distintas no van juntas; si dudas, no las agrupes.
+Etiquetas orientativas, que pueden fallar: ${prendas.map((p, i) => `${i} ${p.nombre}`).join("; ")}.
+Responde solo con un array JSON, o [] si no hay ninguna repetida: [{"prendas": [números de las fotos], "principal": número}]
+- principal: la foto donde la prenda se ve más entera y destaca mejor del fondo; si hay varias, la de la prenda sola`,
+  { images: hojas, cache: false },
+);
 
 /**
  * Busca prendas en los fotogramas de un vídeo. Cada hallazgo trae su ficha y

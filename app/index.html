@@ -27,6 +27,7 @@
       <button id="b-fotos">Añadir fotos</button>
       <button id="b-carpeta">Añadir carpeta</button>
       <button id="b-etiquetar" hidden>Etiquetar con Claude</button>
+      <button id="b-revisar" hidden>Mejorar recortes</button>
       <input id="f-buscar" type="search" placeholder="Buscar prenda" aria-label="Buscar prenda">
       <select id="f-color" aria-label="Color"></select>
       <select id="f-temporada" aria-label="Temporada"></select>
@@ -35,6 +36,7 @@
     <input id="i-cambio" type="file" accept="image/*" hidden>
     <input id="i-carpeta" type="file" webkitdirectory multiple hidden>
     <input id="i-fotos" type="file" accept="image/*" multiple hidden>
+    <div id="uniones"></div>
     <div id="revisar"></div>
     <div id="barras"><p class="nota">Abriendo el armario…</p></div>
   </section>
@@ -72,7 +74,19 @@
 
 <dialog id="ficha" aria-label="Ficha de la prenda">
   <form method="dialog">
-    <img id="p-foto" alt="">
+    <div>
+      <img id="p-foto" alt="">
+      <div id="p-vistas"></div>
+      <div class="barra">
+        <button type="button" id="p-principal">Usar como principal</button>
+        <button type="button" id="p-separar">Separar</button>
+        <button type="button" id="p-girar">Girar</button>
+      </div>
+      <div class="barra" id="p-unir-l">
+        <select id="p-unir" aria-label="Unir con otra prenda"></select>
+        <button type="button" id="p-unir-b">Unir</button>
+      </div>
+    </div>
     <div>
       <label>Nombre <input id="p-nombre" maxlength="60" required></label>
       <label>Categoría <select id="p-categoria"></select></label>

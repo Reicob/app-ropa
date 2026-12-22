@@ -1,5 +1,6 @@
 // De archivo a prenda: reduce la foto, la recorta y deduce su color.
 import { nombreColor } from "./modelo.js";
+import { recortarCaja } from "./video.js";
 
 const LADO_MAX = 1000;
 let worker, turno = 0;
@@ -45,4 +46,46 @@ export async function procesar(archivo) {
   const r = await recortar(await createImageBitmap(c));
   if (r.error) console.warn("Recorte fallido:", r.error);
   return { original, recorte: r.recorte || null, color: r.muestra ? colorDominante(r.muestra) : "" };
+}
+
+const aBlob = (c, tipo) => new Promise((ok) => c.toBlob(ok, tipo, 0.9));
+
+/** Gira una imagen 90, 180 o 270 grados en sentido horario. */
+export async function girar(blob, giro) {
+  const b = await createImageBitmap(blob), c = document.createElement("canvas"), tumbada = giro % 180 !== 0;
+  c.width = tumbada ? b.height : b.width;
+  c.height = tumbada ? b.width : b.height;
+  const x = c.getContext("2d");
+  x.translate(c.width / 2, c.height / 2);
+  x.rotate((giro * Math.PI) / 180);
+  x.drawImage(b, -b.width / 2, -b.height / 2);
+  b.close();
+  return aBlob(c, blob.type);
+}
+
+/** Recorte de lo que hay dentro de una caja; null si no sale bien. */
+export const recortarDentro = async (blob, caja) => (await procesar(await recortarCaja(blob, caja))).recorte;
+
+/** Hojas de 3 × 3 miniaturas numeradas desde 0, para comparar muchas prendas de una vez. */
+export async function hojas(blobs) {
+  const LADO = 360, salida = [];
+  for (let i = 0; i < blobs.length; i += 9) {
+    const c = document.createElement("canvas"), x = c.getContext("2d");
+    c.width = c.height = LADO * 3;
+    x.fillStyle = "#fff";
+    x.fillRect(0, 0, c.width, c.height);
+    for (const [j, blob] of blobs.slice(i, i + 9).entries()) {
+      const b = await createImageBitmap(blob), k = Math.min((LADO - 8) / b.width, (LADO - 8) / b.height);
+      const x0 = (j % 3) * LADO, y0 = Math.floor(j / 3) * LADO;
+      x.drawImage(b, x0 + (LADO - b.width * k) / 2, y0 + (LADO - b.height * k) / 2, b.width * k, b.height * k);
+      b.close();
+      x.fillStyle = "#000";
+      x.fillRect(x0 + 4, y0 + 4, 60, 42);
+      x.fillStyle = "#fff";
+      x.font = "bold 32px sans-serif";
+      x.fillText(String(i + j), x0 + 14, y0 + 37);
+    }
+    salida.push(await aBlob(c, "image/jpeg"));
+  }
+  return salida;
 }

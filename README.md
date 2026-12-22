@@ -6,6 +6,7 @@ Armario virtual: grabas un vídeo de tu ropa o cargas fotos, la app encuentra la
 
 - **Vídeo.** Se eligen los fotogramas más nítidos (hasta 24), Claude localiza las prendas y cada una queda por confirmar, con otras imágenes para elegir.
 - **Fotos.** Cada foto se reduce, se recorta en el propio dispositivo y se cuelga en su categoría. Volver a cargar la misma carpeta solo añade las fotos nuevas.
+- **Varias fotos por prenda.** La app compara las fotos nuevas con el armario y propone unir las que muestran la misma prenda, sola o puesta. Nada se une sin confirmarlo, y se puede separar después desde la ficha.
 - **Clasificación.** Claude pone nombre, categoría, color, estilo y temporada. Todo se puede corregir tocando la prenda.
 - **Outfits.** A mano, con «Combinar por mí» (reglas de color, estilo y temporada, sin IA) o pidiendo ideas a Claude para una ocasión.
 

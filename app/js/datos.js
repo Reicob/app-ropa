@@ -22,8 +22,9 @@ async function enNube() {
 
 async function enNavegador() {
   const bd = await new Promise((ok, mal) => {
-    const r = indexedDB.open("armario", 1);
-    r.onupgradeneeded = () => ["prendas", "outfits", "fotos"].forEach((n) => r.result.createObjectStore(n));
+    const r = indexedDB.open("armario", 2);
+    r.onupgradeneeded = () => ["prendas", "outfits", "fotos", "uniones"]
+      .filter((n) => !r.result.objectStoreNames.contains(n)).forEach((n) => r.result.createObjectStore(n));
     r.onsuccess = () => ok(r.result);
     r.onerror = () => mal(r.error);
   });

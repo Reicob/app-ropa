@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { armonia, componer, limpiarEtiquetas, limpiarHallazgos, nombreColor, ponerPrenda, sugerir } from "../app/js/modelo.js";
+import { armonia, componer, hacerPrincipal, limpiarAjuste, limpiarEtiquetas, limpiarGrupos, limpiarHallazgos, nombreColor, ponerPrenda, separar, sugerir, unir } from "../app/js/modelo.js";
 
 let n = 0;
 const prenda = (categoria, mas = {}) => ({ id: `p${n++}`, categoria, color: "negro", estilos: ["casual"], temporadas: [], ...mas });
@@ -79,4 +79,33 @@ test("descarta hallazgos de vídeo con fotogramas o cajas imposibles", () => {
   assert.equal(r.length, 1);
   assert.deepEqual(r[0].vistas, [buena]);
   assert.deepEqual(limpiarHallazgos({ error: 1 }, 3), []);
+});
+
+test("unir y separar conserva cada prenda entera", () => {
+  const foto = (id) => prenda("abajo", { id, original: `o-${id}`, recorte: `r-${id}`, conFondo: false });
+  const [a, b, c] = ["a", "b", "c"].map(foto);
+  const unida = unir(a, [unir(b, [c])]);
+  assert.deepEqual(unida.vistas, [{ ...b }, c]);
+  assert.deepEqual(unir(unida, [b]).vistas.length, 2);
+  const [queda, sale] = separar(unida, "b");
+  assert.deepEqual(sale, b);
+  assert.deepEqual(queda.vistas, [c]);
+  const cambiada = hacerPrincipal(unida, "c");
+  assert.equal(cambiada.original, "o-c");
+  assert.equal(cambiada.vistas.find((v) => v.id === "c").original, "o-a");
+  assert.equal(cambiada.id, "a");
+});
+
+test("las propuestas de unión descartan grupos inválidos, viejos o ya vistos", () => {
+  const lista = ["a", "b", "c", "d"].map((id) => ({ id })), nuevas = new Set(["b", "d"]);
+  const r = [{ prendas: [0, 1, 1], principal: 1 }, { prendas: [1, 3] }, { prendas: [0, 2], principal: 0 }, { prendas: [3, 99] }, null];
+  assert.deepEqual(limpiarGrupos(r, lista, nuevas, []), [{ ids: ["a", "b"], principal: "b" }]);
+  assert.deepEqual(limpiarGrupos(r.slice(0, 1), lista, nuevas, [{ ids: ["a", "b", "c"], estado: "no" }]), []);
+});
+
+test("el ajuste gira solo prendas solas y recorta solo las puestas", () => {
+  const caja = [100, 100, 500, 500];
+  assert.deepEqual(limpiarAjuste({ puesta: true, giro: 90, caja }), { puesta: true, giro: 0, caja });
+  assert.deepEqual(limpiarAjuste({ puesta: false, giro: 270, caja }), { puesta: false, giro: 270, caja: null });
+  assert.deepEqual(limpiarAjuste({ giro: 45 }), { puesta: false, giro: 0, caja: null });
 });
