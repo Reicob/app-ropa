@@ -30,10 +30,22 @@
         <p id="d-fecha"></p>
         <h2>Hoy te pondría esto</h2>
         <ul id="d-prendas"></ul>
+        <p id="d-porque"></p>
         <div class="barra">
           <button id="d-usar" class="claro">Llevar al taller</button>
           <button id="d-otra">Otra idea</button>
         </div>
+        <div class="barra" id="d-voto" role="group" aria-label="Qué te parece este conjunto">
+          <button id="d-si">Me gusta</button>
+          <button id="d-no" aria-expanded="false" aria-controls="d-falla">No me lo pondría</button>
+        </div>
+        <form id="d-falla" hidden>
+          <fieldset><legend>¿Qué falla? Marca las prendas, si es alguna en concreto</legend><div id="d-culpables"></div></fieldset>
+          <label>Motivo <select id="d-motivo"></select></label>
+          <label>Cuéntame más <input id="d-texto" maxlength="200" placeholder="Opcional"></label>
+          <div class="barra"><button class="claro">Enviar y ver otra idea</button></div>
+        </form>
+        <p id="d-gracias" role="status"></p>
       </div>
       <div class="espejo"><div id="d-luna"></div></div>
     </div>
@@ -123,6 +135,14 @@
       <label>Color <select id="p-color"></select></label>
       <fieldset><legend>Estilo</legend><div id="p-estilos"></div></fieldset>
       <fieldset><legend>Temporada</legend><div id="p-temporadas"></div></fieldset>
+      <fieldset id="p-diseno"><legend>Diseño</legend>
+        <div class="cuatro">
+          <label>Dibujo <select id="p-dibujo"></select></label>
+          <label id="p-corte-abajo-l">Corte <select id="p-corte-abajo"></select></label>
+          <label>Segundo color <select id="p-acento0"></select></label>
+          <label>Tercer color <select id="p-acento1"></select></label>
+        </div>
+      </fieldset>
       <fieldset id="p-rasgos"><legend>Cómo sienta</legend>
         <div><label><input type="checkbox" id="p-capucha"> Capucha</label></div>
         <div class="cuatro">

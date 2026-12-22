@@ -1,5 +1,6 @@
 // Lo que sabe y dice Monsieur Hilván. Sin DOM: se prueba con `node --test`.
 import { CATEGORIAS, REGLA_CAPAS, describirRasgos, ponerPrenda, sugerir } from "./modelo.js";
+import { REGLA_ESTILO, describirDiseno, describirOpiniones } from "./estilo.js";
 
 export const NOMBRE = "Monsieur Hilván";
 export const MAX_MENSAJES = 40;
@@ -49,7 +50,7 @@ export function trocear(texto, porId) {
 export const temporadaDe = (fecha) => ["invierno", "primavera", "verano", "otoño"][Math.floor(((fecha.getMonth() + 1) % 12) / 3)];
 
 /** Conjunto del día: el mismo durante toda la jornada. Devuelve un mensaje, o "" si no hay con qué. */
-export function sugerenciaDelDia(prendas, fecha) {
+export function sugerenciaDelDia(prendas, fecha, opiniones = []) {
   let semilla = fecha.getFullYear() * 372 + fecha.getMonth() * 31 + fecha.getDate();
   const azar = () => {
     semilla = (semilla + 0x6d2b79f5) | 0;
@@ -58,7 +59,7 @@ export function sugerenciaDelDia(prendas, fecha) {
     return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
   };
   const orden = prendas.filter((p) => p.categoria).sort((a, b) => (a.id < b.id ? -1 : 1));
-  const o = sugerir(orden, { temporada: temporadaDe(fecha), azar });
+  const o = sugerir(orden, { temporada: temporadaDe(fecha), opiniones, fecha, azar });
   if (o.length < 2) return "";
   return `Voilà, mi idea para hoy. Si no le convence, dígame adónde va y la rehago.\n${marca({ outfit: true, titulo: "El conjunto de hoy", refs: o.map((p) => p.id) })}`;
 }
@@ -88,12 +89,13 @@ export function preguntas(prendas, tablero, azar = Math.random) {
 }
 
 /** Turnos para Claude: instrucciones con el armario al día y después la charla. */
-export function turnos({ mensajes, prendas, outfits, tablero, fecha }) {
+export function turnos({ mensajes, prendas, outfits, tablero, fecha, opiniones = [] }) {
   const num = (p) => prendas.indexOf(p);
   const nombreCat = (id) => CATEGORIAS.find((c) => c.id === id)?.nombre || id;
   const ropa = prendas.map((p, i) =>
-    `${i}. ${p.nombre} | ${nombreCat(p.categoria)} | ${p.color || "color sin indicar"} | ${(p.estilos || []).join(", ")} | ${(p.temporadas || []).join(", ")} | ${describirRasgos(p)}`).join("\n");
+    `${i}. ${p.nombre} | ${nombreCat(p.categoria)} | ${p.color || "color sin indicar"} | ${(p.estilos || []).join(", ")} | ${(p.temporadas || []).join(", ")} | ${describirRasgos(p)} | ${describirDiseno(p)}`).join("\n");
   const guardados = outfits.slice(0, 20).map((o) => `- ${o.nombre}: ${o.prendas.map(num).filter((n) => n >= 0).join(", ")}`).join("\n");
+  const gustos = describirOpiniones(opiniones, prendas);
   const reglas = `Eres ${NOMBRE}, modista y sastre parisino con monóculo, bigote rizado y cinta métrica al cuello. Atiendes a la persona dueña de este armario dentro de su app. Sugieres conjuntos y resuelves dudas de moda y costura: combinaciones, colores, tallas y caída, tejidos, lavado, arreglos, protocolo.
 
 Cómo hablas:
@@ -112,12 +114,13 @@ Para enseñar prendas del armario, escribe una marca en su propia línea. La app
 [[prendas: 3]] para señalar prendas sueltas
 Usa los números solo dentro de las marcas; en el texto, llama a las prendas por su nombre. Un outfit lleva como mucho una prenda de cada categoría y hasta 3 complementos; un vestido sustituye a la parte de arriba y a la de abajo. Propón como mucho 3 outfits por respuesta.
 ${REGLA_CAPAS} Si te piden una combinación que no cabe, dilo y propón otra.
+${REGLA_ESTILO}
 
 Hoy es ${fecha.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}.
 
-Armario (número. nombre | categoría | color | estilos | temporadas | cómo sienta):
+Armario (número. nombre | categoría | color | estilos | temporadas | cómo sienta | diseño):
 ${ropa || "Vacío todavía."}
-${guardados ? `\nOutfits guardados:\n${guardados}\n` : ""}${tablero.length ? `\nEn el tablero ahora mismo: ${tablero.map(num).filter((n) => n >= 0).join(", ")}.\n` : ""}
+${gustos ? `\nLo que ha opinado de conjuntos anteriores, y manda sobre las reglas de estilo:\n${gustos}\n` : ""}${guardados ? `\nOutfits guardados:\n${guardados}\n` : ""}${tablero.length ? `\nEn el tablero ahora mismo: ${tablero.map(num).filter((n) => n >= 0).join(", ")}.\n` : ""}
 A partir de aquí, la conversación.`;
   const charla = mensajes.slice(-MAX_MENSAJES).map((m) => ({
     role: m.de === "modista" ? "assistant" : "user",

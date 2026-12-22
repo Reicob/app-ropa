@@ -3,6 +3,7 @@ import {
   hacerPrincipal, haySuelta, limpiarGrupos, marcarPuesta, ponerPrenda, rasgosDe, separar, sinModelo, sugerir, tandasPorComparar,
   tieneRasgos, unir,
 } from "./modelo.js";
+import { CORTES_ABAJO, CORTES_CALZADO, DIBUJOS, MAX_ACENTOS, disenoDe, llevaCorte } from "./estilo.js";
 import { crearPortada, fondo } from "./portada.js";
 import { abrirAlmacen } from "./datos.js";
 import { corregirLuz, girar, hojas, huella, procesar, recortarDentro } from "./fotos.js";
@@ -17,7 +18,7 @@ const opciones = (lista, vacia) =>
   `<option value="">${vacia}</option>` + lista.map((v) => `<option value="${v}">${mayus(v)}</option>`).join("");
 
 let almacen, ia = { texto: false, fotos: false };
-let prendas = [], pendientes = [], uniones = [], outfits = [], cargado = false, ocupado = false;
+let prendas = [], pendientes = [], uniones = [], outfits = [], opiniones = [], cargado = false, ocupado = false;
 let borrador = [], fijas = new Set(), editando = null, cajon = "arriba", ideas = [], abierta = null, modo = "sueltas";
 
 // Una prenda unida a otra sigue respondiendo por su id.
@@ -29,7 +30,7 @@ const combinables = () => prendas.filter((p) => p.categoria && fotoSuelta(p));
 /** Sugiere un outfit y lo recuerda, para no insistir con las mismas prendas en la portada ni en el taller. */
 const recientes = [];
 function combinar(opciones) {
-  const o = sugerir(combinables(), { ...opciones, recientes });
+  const o = sugerir(combinables(), { ...opciones, recientes, opiniones });
   recientes.unshift(o.map((p) => p.id));
   recientes.length = Math.min(recientes.length, 10);
   return o;
@@ -482,15 +483,26 @@ function opcionesUnir() {
   $("p-unir").innerHTML = '<option value="">Es la misma que…</option>' + otras.map((p) => `<option value="${esc(p.id)}">${esc(p.nombre)}</option>`).join("");
   $("p-unir-l").hidden = !otras.length;
 }
+const pares = (o) => Object.entries(o).map(([id, nombre]) => `<option value="${id}">${nombre}</option>`).join("");
 /** Cómo sienta: solo en prendas de torso. Si se cambia la categoría, se parte de lo normal en la nueva. */
 function ponerRasgos(p) {
-  const r = rasgosDe(p);
+  const r = rasgosDe(p), d = disenoDe(p), corte = llevaCorte(p.categoria);
+  $("p-corte-abajo-l").hidden = !corte;
+  $("p-corte-abajo").innerHTML = pares(p.categoria === "calzado" ? CORTES_CALZADO : CORTES_ABAJO);
+  if (corte) $("p-corte-abajo").value = d.corte;
+  $("p-dibujo").value = d.dibujo;
+  for (let i = 0; i < MAX_ACENTOS; i++) $(`p-acento${i}`).value = d.acentos[i] || "";
   $("p-rasgos").hidden = !r;
   if (!r) return;
   $("p-capucha").checked = r.capucha;
   for (const k of ["cuello", "grosor", "corte", "calor"]) $(`p-${k}`).value = r[k];
 }
 const leerRasgos = () => ({ capucha: $("p-capucha").checked, cuello: $("p-cuello").value, grosor: $("p-grosor").value, corte: $("p-corte").value, calor: $("p-calor").value });
+const leerDiseno = () => ({
+  dibujo: $("p-dibujo").value,
+  acentos: [...new Set(Array.from({ length: MAX_ACENTOS }, (_, i) => $(`p-acento${i}`).value))].filter((c) => c && c !== $("p-color").value),
+  ...(llevaCorte($("p-categoria").value) ? { corte: $("p-corte-abajo").value } : {}),
+});
 /** `foto` es el id de una de sus vistas, "" para la principal o "suelta" para la que la enseña sola. */
 function abrirFicha(p, foto = "", completa = false) {
   abierta = p;
@@ -519,7 +531,7 @@ async function cerrarFicha() {
   const cambiada = {
     ...p, nombre: $("p-nombre").value.trim() || p.nombre, categoria: $("p-categoria").value, color: $("p-color").value,
     estilos: marcadas("estilos"), temporadas: marcadas("temporadas"), conFondo: $("p-fondo").checked,
-    ...(tieneRasgos($("p-categoria").value) ? { rasgos: leerRasgos() } : {}),
+    ...(tieneRasgos($("p-categoria").value) ? { rasgos: leerRasgos() } : {}), ...leerDiseno(),
   };
   if (!(await intentar(() => almacen.guardar("prendas", cambiada))) || accion !== "usar") return;
   if (!cambiada.categoria) return avisar("Elige una categoría para poder usarla en un outfit.");
@@ -588,7 +600,7 @@ async function pedirIdeas(ev) {
   $("ideas").innerHTML = '<p class="nota" role="status">Claude está mirando tu armario…</p>';
   try {
     ideas = await proponer(lista, {
-      ocasion: $("c-ocasion").value.trim(), temporada: $("c-temporada").value, fijas: puestas().filter((p) => fijas.has(p.id)),
+      ocasion: $("c-ocasion").value.trim(), temporada: $("c-temporada").value, fijas: puestas().filter((p) => fijas.has(p.id)), opiniones,
     }, peticion.signal);
     if (!ideas.length) avisar("Claude no ha encontrado una combinación. Prueba con otra ocasión.");
   } catch (e) { if (e?.code !== "cancelled") avisar(textoError(e)); }
@@ -624,7 +636,7 @@ let modista = null;
 const abrirModista = () => {
   modista ??= montarModista({
     almacen, porId, imagen,
-    datos: () => ({ prendas: combinables(), outfits, tablero: puestas() }),
+    datos: () => ({ prendas: combinables(), outfits, tablero: puestas(), opiniones }),
     leerFoto: (p) => leerFoto(refFoto(fotoSuelta(p) || p)),
     verOutfit: (lista, nombre) => {
       borrador = lista.map((p) => p.id);
@@ -653,6 +665,7 @@ function preparar() {
   pintarPortada = crearPortada({
     tablero: (lista) => tableroHTML(lista, "div"), combinar,
     usar: (lista) => { vaciar(); borrador = lista.map((p) => p.id); location.hash = "crear"; pintarCrear(); },
+    opinar: (o) => intentar(() => almacen.guardar("opiniones", { id: crypto.randomUUID(), creada: Date.now(), ...o })),
   });
   $("f-color").innerHTML = opciones(Object.keys(COLORES), "Todos los colores");
   $("p-color").innerHTML = opciones(Object.keys(COLORES), "Sin indicar");
@@ -683,7 +696,8 @@ function preparar() {
   alPulsar("barras", "prenda", (id, b) => abrirFicha(porId(id), b.dataset.foto, Boolean(b.dataset.entera)));
   alPulsar("modos", "modo", (m) => { modo = m; pintarArmario(); });
 
-  const pares = (o) => Object.entries(o).map(([id, nombre]) => `<option value="${id}">${nombre}</option>`).join("");
+  $("p-dibujo").innerHTML = pares(DIBUJOS);
+  for (let i = 0; i < MAX_ACENTOS; i++) $(`p-acento${i}`).innerHTML = opciones(Object.keys(COLORES), "Ninguno");
   $("p-cuello").innerHTML = pares(CUELLOS);
   $("p-grosor").innerHTML = pares(GROSORES);
   $("p-corte").innerHTML = pares(CORTES);
@@ -811,7 +825,7 @@ async function arrancar(estado = {}) {
     asignar(docs);
     if (deCache && !docs.length) return; // Aún no se sabe si está vacío de verdad.
     listos.add(col);
-    if (listos.size < 3) return;
+    if (listos.size < 4) return;
     if (!cargado) { cargado = true; clearTimeout(lento); avisar(""); abrirModista(); }
     // Durante una carga llegan muchos cambios seguidos: se pintan juntos.
     if (!ocupado) pintarTodo();
@@ -826,6 +840,7 @@ async function arrancar(estado = {}) {
       pendientes = d.filter((p) => p.pendiente);
     }), fallo);
     almacen.escuchar("uniones", recibir("uniones", (d) => { uniones = d; }), fallo);
+    almacen.escuchar("opiniones", recibir("opiniones", (d) => { opiniones = d; }), fallo);
     almacen.escuchar("outfits", recibir("outfits", (d) => { outfits = d.sort((a, b) => b.creado - a.creado); }), fallo);
   } catch (e) {
     clearTimeout(lento);

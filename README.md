@@ -13,6 +13,8 @@ Armario virtual: grabas un vídeo de tu ropa o cargas fotos, la app encuentra la
 - **Clasificación.** Claude pone nombre, categoría, color, estilo y temporada. Todo se puede corregir tocando la prenda.
 - **Capas.** Cada prenda de torso guarda capucha, cuello, grosor, corte y cuánto abriga. Las sugerencias no ponen una chaqueta ceñida o de cuello alto sobre algo que no cabe debajo, y con frío evitan las que abrigan poco. Se corrige en la ficha.
 - **Outfits.** A mano, con «Combinar por mí» (reglas de color, estilo y temporada, sin IA) o pidiendo ideas a Claude para una ocasión.
+- **Estilo.** Las sugerencias tienen en cuenta el volumen, los dibujos, los toques de color y lo que se lleva esta temporada. Las reglas salen de varias webs de moda: [docs/reglas-de-estilo.md](docs/reglas-de-estilo.md).
+- **Opiniones.** «Me gusta» y «No me lo pondría» en el outfit del día. Lo que se marca pesa más que las reglas de estilo y llega también a Claude y al modista.
 - **Monsieur Hilván.** Un modista francés con monóculo que conoce el armario: propone conjuntos, opina del outfit en curso y resuelve dudas de costura. Se le puede adjuntar una foto. La charla se guarda y se puede borrar.
 
 ## Dónde se ejecuta
@@ -29,6 +31,7 @@ En local, con Node instalado: `npm start` y abre http://localhost:8080. Pruebas 
 ## Código
 
 - `app/js/modelo.js`: categorías, colores, reglas de combinación y disposición del tablero.
+- `app/js/estilo.js`: reglas de estilo, tendencias con fecha de caducidad y aprendizaje de las opiniones.
 - `app/js/datos.js`: almacenamiento, en la nube o en el navegador.
 - `app/js/fotos.js` y `recorte-worker.js`: importación y recorte.
 - `app/js/video.js`: fotogramas y recorte de cada prenda encontrada.

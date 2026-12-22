@@ -34,7 +34,7 @@ const recordar = {
 /**
  * Añade el asistente a la página. No hace nada si Claude no está disponible.
  * - almacen: el de datos.js; la charla se guarda en `modista/charla`.
- * - datos(): { prendas, outfits, tablero } en ese momento; prendas ya clasificadas.
+ * - datos(): { prendas, outfits, tablero, opiniones } en ese momento; prendas ya clasificadas.
  * - porId(id): la prenda que responde por ese id.
  * - imagen(prenda, alt): HTML de su foto.
  * - leerFoto(prenda): Promise<Blob> de su foto, para enseñársela a Claude.
@@ -148,7 +148,7 @@ export async function montarModista({ almacen, datos, porId, imagen, leerFoto, v
     fallo = null;
     pintar();
     pintarEnvio();
-    const { prendas, outfits, tablero } = datos();
+    const { prendas, outfits, tablero, opiniones } = datos();
     let viva = burbuja({ de: "modista", texto: "Déjeme ver…" });
     viva.classList.add("mo-espera");
     viva.setAttribute("role", "status");
@@ -156,7 +156,7 @@ export async function montarModista({ almacen, datos, porId, imagen, leerFoto, v
     alFinal();
     let texto = "";
     try {
-      const r = await sample(turnos({ mensajes, prendas, outfits, tablero, fecha: new Date() }), {
+      const r = await sample(turnos({ mensajes, prendas, outfits, tablero, opiniones, fecha: new Date() }), {
         cache: false, signal: control.signal, ...(imagenes.length ? { images: imagenes } : {}),
         onText: ({ text }) => {
           if (peticion !== control) return;
@@ -248,7 +248,7 @@ export async function montarModista({ almacen, datos, porId, imagen, leerFoto, v
 
   // ---------- Idea del día ----------
   const hoy = new Date().toDateString();
-  const idea = () => sugerenciaDelDia(datos().prendas, new Date());
+  const idea = () => sugerenciaDelDia(datos().prendas, new Date(), datos().opiniones);
   $(".mo-idea-ver").onclick = () => {
     recordar.guardar(hoy);
     const texto = idea();

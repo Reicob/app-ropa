@@ -4,7 +4,7 @@ import { ROPA } from "../ropa.js";
 export async function abrirAlmacen() {
   const fotos = new Map(ROPA.map((r) => [r.id, URL.createObjectURL(new Blob([r.svg], { type: "image/svg+xml" }))]));
   const ahora = Date.now();
-  const cols = { prendas: new Map(), outfits: new Map(), uniones: new Map() }, oyentes = {};
+  const cols = { prendas: new Map(), outfits: new Map(), uniones: new Map(), opiniones: new Map() }, oyentes = {};
   ROPA.forEach(({ svg, ...r }, i) => cols.prendas.set(r.id, { ...r, original: r.id, recorte: r.id, conFondo: false, revisada: true, creada: ahora - i }));
   [["Domingo en el mercado", ["jersey-marinero", "vaquero-azul", "zapatillas-blancas", "gorra-marino"]],
     ["Cena de invierno", ["abrigo-camel", "jersey-burdeos", "pantalon-gris", "botas-marrones", "bufanda-rayas"]],

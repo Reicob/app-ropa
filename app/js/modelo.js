@@ -1,4 +1,5 @@
 // Datos y reglas del armario. Sin DOM: se prueba con `node --test`.
+import { afinidadEstilo, ajuste as ajusteEstilo, aprender, esVaquero, limpiarDiseno } from "./estilo.js";
 
 export const CATEGORIAS = [
   { id: "arriba", nombre: "Camisetas y camisas", cuelga: true },
@@ -85,6 +86,7 @@ export function limpiarEtiquetas(e) {
     estilos: lista(e.estilos, ESTILOS),
     temporadas: lista(e.temporadas, TEMPORADAS),
     ...(rasgos && Object.keys(rasgos).length ? { rasgos } : {}),
+    ...limpiarDiseno(e, e.categoria, COLORES),
   };
 }
 
@@ -107,22 +109,23 @@ export function ponerPrenda(outfit, prenda) {
 export function armonia(a, b) {
   if (!a || !b) return 0.6;
   const na = NEUTROS.has(a), nb = NEUTROS.has(b);
-  if (na && nb) return a === b ? 0.7 : 0.85;
+  if (na && nb) return a === b ? 0.75 : 0.95;
   if (na || nb) return 1;
-  if (a === b) return 0.6;
+  if (a === b) return 0.65;
   const d = Math.abs(RUEDA[a] - RUEDA[b]), dist = Math.min(d, 12 - d);
-  return dist <= 1 ? 0.65 : dist >= 5 ? 0.45 : 0.2;
+  return dist <= 1 ? 0.7 : dist >= 5 ? 0.5 : dist === 4 ? 0.3 : 0.4;
 }
 
-/** Nota de 0 a 1 según colores y estilos compartidos. */
+/** El color con el que cuenta para combinar: un vaquero azul hace de neutro. */
+const colorDe = (p) => (esVaquero(p) ? "azul marino" : p.color);
+
+/** Nota de 0 a 1 según los colores y los estilos, de dos en dos. */
 export function puntuar(outfit) {
   let suma = 0, pares = 0;
   for (let i = 0; i < outfit.length; i++)
     for (let j = i + 1; j < outfit.length; j++) {
       const a = outfit[i], b = outfit[j];
-      const ea = a.estilos || [], eb = b.estilos || [];
-      const estilo = !ea.length || !eb.length ? 0.6 : ea.some((x) => eb.includes(x)) ? 1 : 0.1;
-      suma += armonia(a.color, b.color) * 0.5 + estilo * 0.5;
+      suma += armonia(colorDe(a), colorDe(b)) * 0.5 + afinidadEstilo(a.estilos, b.estilos) * 0.5;
       pares++;
     }
   return pares ? suma / pares : 0;
@@ -185,9 +188,11 @@ const VECINAS = { invierno: ["otoño"], "otoño": ["invierno", "primavera"], pri
  * Propone un outfit. Respeta `fijas`, solo pone capas que quepan unas sobre otras
  * y prefiere la ropa de la temporada, aunque admite la de la vecina. Elige al azar
  * entre las mejores combinaciones y da menos peso a lo que salió en `recientes`,
- * que son listas de ids, de la última a la más antigua.
+ * que son listas de ids, de la última a la más antigua. `opiniones` son las de la
+ * persona sobre conjuntos anteriores y mandan sobre las reglas de estilo.
  */
-export function sugerir(prendas, { fijas = [], temporada = "", estilo = "", recientes = [], azar = Math.random } = {}) {
+export function sugerir(prendas, { fijas = [], temporada = "", estilo = "", recientes = [], opiniones = [], fecha = new Date(), azar = Math.random } = {}) {
+  const gusto = aprender(opiniones, prendas);
   const ajuste = (p) => (!temporada || !p.temporadas?.length || p.temporadas.includes(temporada) ? 1
     : p.temporadas.some((t) => VECINAS[temporada].includes(t)) ? 0.6 : 0);
   const vale = (p) => ajuste(p) > 0 && (!estilo || !p.estilos?.length || p.estilos.includes(estilo));
@@ -212,7 +217,7 @@ export function sugerir(prendas, { fijas = [], temporada = "", estilo = "", reci
   const clave = (ids) => [...ids].sort().join();
   const ultima = clave(recientes[0] || []);
   const vistos = new Map();
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 200; i++) {
     let o = [...fijas];
     const anadir = (cat, prob = 1) => {
       if (hay(cat) || azar() >= prob) return;
@@ -231,7 +236,7 @@ export function sugerir(prendas, { fijas = [], temporada = "", estilo = "", reci
     const id = clave(o.map((p) => p.id));
     if (!o.length) continue;
     if (vistos.has(id)) { vistos.get(id).veces++; continue; }
-    vistos.set(id, { o, veces: 1, nota: puntuar(o) - roces(o).reduce((n, r) => n + r.nota, 0) - (id === ultima ? 5 : 0) });
+    vistos.set(id, { o, veces: 1, nota: puntuar(o) + ajusteEstilo(o, fecha) + gusto(o) - roces(o).reduce((n, r) => n + r.nota, 0) - (id === ultima ? 5 : 0) });
   }
   if (!vistos.size) return [];
   const mejor = Math.max(...[...vistos.values()].map((v) => v.nota));
