@@ -1,5 +1,7 @@
 // Lo que se le pide a Claude. Usa la cuenta de quien abre la página: no hay clave de API.
-import { CATEGORIAS, COLORES, ESTILOS, TEMPORADAS, limpiarAjuste, limpiarEtiquetas, limpiarHallazgos } from "./modelo.js";
+import {
+  CALORES, CATEGORIAS, COLORES, CORTES, CUELLOS, ESTILOS, GROSORES, REGLA_CAPAS, TEMPORADAS, choques, describirRasgos, limpiarAjuste, limpiarEtiquetas, limpiarHallazgos,
+} from "./modelo.js";
 
 let sample = null, maxFotos = 0;
 
@@ -14,14 +16,15 @@ export const fotosPorTanda = () => Math.min(maxFotos, 5);
 const CAMPOS = `- categoria: ${CATEGORIAS.map((c) => `${c.id} (${c.nombre})`).join(", ")}
 - color, el dominante de la prenda y no del fondo. Es el color real de la tela, sin el tono que le dé la luz: ${Object.keys(COLORES).join(", ")}
 - estilos, uno o dos: ${ESTILOS.join(", ")}
-- temporadas en las que se lleva: ${TEMPORADAS.join(", ")}`;
+- temporadas en las que se lleva: ${TEMPORADAS.join(", ")}
+- rasgos, solo para prendas de torso y abrigos; en las demás, null. Sirven para saber qué cabe debajo de qué. capucha: true o false; cuello: ${Object.keys(CUELLOS).join(", ")} (alto si tapa el cuello al cerrarse); grosor: ${Object.keys(GROSORES).join(", ")}; corte: ${Object.keys(CORTES).join(", ")}; calor, lo que abriga de verdad: ${Object.keys(CALORES).join(", ")} (el borreguito o el punto abierto dejan pasar el viento y abrigan poco como chaqueta)`;
 
 /** Etiqueta hasta `fotosPorTanda()` fotos. Devuelve { ficha, ajuste } por foto; la ficha es null si no se reconoce. */
 export async function etiquetar(fotos) {
   const r = await sample.json(
     `Hay ${fotos.length} foto(s), cada una de una prenda de ropa de un armario personal. Etiqueta la prenda principal de cada foto.
 Responde solo con un array JSON de ${fotos.length} objetos, en el mismo orden que las fotos:
-{"nombre": "nombre corto en español, p. ej. Camisa vaquera", "categoria": "...", "color": "...", "estilos": ["..."], "temporadas": ["..."], "puesta": false, "giro": 0, "caja": [x0, y0, x1, y1]}
+{"nombre": "nombre corto en español, p. ej. Camisa vaquera", "categoria": "...", "color": "...", "estilos": ["..."], "temporadas": ["..."], "rasgos": {"capucha": false, "cuello": "...", "grosor": "...", "corte": "...", "calor": "..."}, "puesta": false, "giro": 0, "caja": [x0, y0, x1, y1]}
 ${CAMPOS}
 - puesta: true si la lleva puesta una persona; false si la prenda está sola
 - giro: grados en sentido horario (0, 90, 180 o 270) que hay que girar la foto para que el cuello o la cintura de la prenda quede arriba
@@ -63,7 +66,7 @@ export async function buscarPrendas(fotos, armario, avance) {
 Ya encontradas en este vídeo, no las repitas: ${lista(hallazgos)}.
 Ya guardadas en su armario: ${lista(armario)}.
 Responde solo con un array JSON, o [] si no hay ninguna:
-{"nombre": "nombre corto en español, p. ej. Camisa vaquera", "categoria": "...", "color": "...", "estilos": ["..."], "temporadas": ["..."], "repetida": "nombre de la prenda guardada que parece ser la misma, o vacío", "vistas": [{"foto": 0, "caja": [x0, y0, x1, y1]}]}
+{"nombre": "nombre corto en español, p. ej. Camisa vaquera", "categoria": "...", "color": "...", "estilos": ["..."], "temporadas": ["..."], "rasgos": {"capucha": false, "cuello": "...", "grosor": "...", "corte": "...", "calor": "..."}, "repetida": "nombre de la prenda guardada que parece ser la misma, o vacío", "vistas": [{"foto": 0, "caja": [x0, y0, x1, y1]}]}
 ${CAMPOS}
 - vistas: de una a tres, primero donde la prenda se vea más entera y nítida
 - caja: rectángulo que encierra toda la prenda, en milésimas del ancho (x) y del alto (y) del fotograma, con el origen arriba a la izquierda`,
@@ -79,26 +82,30 @@ ${CAMPOS}
 /** Pide tres outfits para una ocasión, usando solo prendas del armario. */
 export async function proponer(prendas, { ocasion, temporada, fijas }, signal) {
   const linea = (p, i) =>
-    `${i}. ${p.nombre} | ${p.categoria} | ${p.color || "color sin indicar"} | ${(p.estilos || []).join(", ")} | ${(p.temporadas || []).join(", ")}`;
+    `${i}. ${p.nombre} | ${p.categoria} | ${p.color || "color sin indicar"} | ${(p.estilos || []).join(", ")} | ${(p.temporadas || []).join(", ")} | ${describirRasgos(p)}`;
   const r = await sample.json(
     `Eres estilista. Propón 3 outfits distintos usando solo prendas de este armario.
 Ocasión: ${ocasion || "día normal"}. Temporada: ${temporada || "cualquiera"}.
 ${fijas.length ? `Todos deben incluir las prendas ${fijas.map((f) => prendas.indexOf(f)).join(", ")}.` : ""}
 Cada outfit lleva como mucho una prenda de cada categoría (hasta 3 complementos). Un vestido sustituye a arriba y abajo. Incluye calzado si hay.
+${REGLA_CAPAS}
+Varía entre propuestas: no repitas la misma chaqueta o el mismo pantalón si hay otros que encajen.
 
-Armario (número. nombre | categoría | color | estilos | temporadas):
+Armario (número. nombre | categoría | color | estilos | temporadas | cómo sienta):
 ${prendas.map(linea).join("\n")}
 
 Responde solo con un array JSON: [{"nombre": "título corto en español", "prendas": [números], "porque": "una frase en español"}]`,
     { signal, cache: false },
   );
-  return (Array.isArray(r) ? r : [])
+  const ideas = (Array.isArray(r) ? r : [])
     .map((o) => ({
       nombre: String(o?.nombre || "Outfit").slice(0, 60),
       porque: String(o?.porque || "").slice(0, 240),
       prendas: [...new Set(Array.isArray(o?.prendas) ? o.prendas : [])].map((n) => prendas[n]).filter(Boolean),
     }))
     .filter((o) => o.prendas.length > 1);
+  // Si Claude se salta la regla de las capas, esa idea no se enseña. Lo que ha fijado la persona se respeta.
+  return ideas.filter((o) => choques(o.prendas).every((c) => fijas.includes(c.dentro) && fijas.includes(c.fuera)));
 }
 
 export function textoError(e) {

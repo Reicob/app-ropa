@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { armonia, compensarLuz, componer, fotoSuelta, fotosPuestas, hacerPrincipal, haySuelta, marcarPuesta, limpiarAjuste, limpiarEtiquetas, limpiarGrupos, limpiarHallazgos, nombreColor, ponerPrenda, separar, sugerir, tandasPorComparar, unir, fusionarGrupos } from "../app/js/modelo.js";
+import { armonia, choques, limpiarRasgos, compensarLuz, componer, fotoSuelta, fotosPuestas, hacerPrincipal, haySuelta, marcarPuesta, limpiarAjuste, limpiarEtiquetas, limpiarGrupos, limpiarHallazgos, nombreColor, ponerPrenda, separar, sugerir, tandasPorComparar, unir, fusionarGrupos } from "../app/js/modelo.js";
 
 let n = 0;
 const prenda = (categoria, mas = {}) => ({ id: `p${n++}`, categoria, color: "negro", estilos: ["casual"], temporadas: [], ...mas });
@@ -41,7 +41,7 @@ test("la sugerencia filtra por temporada y cambia respecto a la anterior", () =>
   const armario = [verano, invierno, prenda("abajo"), prenda("abajo"), prenda("calzado"), prenda("abrigo")];
   let anterior = [];
   for (let i = 0; i < 20; i++) {
-    const o = sugerir(armario, { temporada: "verano", anterior });
+    const o = sugerir(armario, { temporada: "verano", recientes: [anterior.map((p) => p.id)] });
     assert.ok(o.includes(verano) && !cats(o).includes("abrigo"));
     assert.notDeepEqual(new Set(o), new Set(anterior));
     anterior = o;
@@ -166,4 +166,40 @@ test("en una tanda grande, cada prenda nueva se compara con todas", () => {
 test("junta los grupos que comparten prendas", () => {
   const r = fusionarGrupos([{ ids: ["a", "b"], principal: "a" }, { ids: ["c", "d"], principal: "c" }, { ids: ["b", "c"], principal: "b" }]);
   assert.deepEqual(r, [{ ids: ["a", "b", "c", "d"], principal: "a" }]);
+});
+
+const borreguito = () => prenda("abrigo", { nombre: "Borreguito", temporadas: ["invierno"], rasgos: { capucha: false, cuello: "alto", grosor: "grueso", corte: "ceñido" } });
+
+test("una chaqueta ceñida o de cuello alto no va sobre capuchas ni volumen", () => {
+  const b = borreguito(), alta = { ...b, id: "alta", rasgos: { cuello: "alto", corte: "amplio", grosor: "medio" } };
+  const capucha = prenda("capa", { nombre: "Sudadera con capucha" }), fina = prenda("capa", { rasgos: { grosor: "fino" } });
+  assert.equal(choques([b, capucha])[0].fuera, b, "da igual el orden");
+  assert.equal(choques([capucha, alta]).length, 1);
+  assert.equal(choques([prenda("capa"), b]).length, 1, "un jersey normal ya abulta");
+  assert.equal(choques([fina, b]).length, 0);
+  assert.equal(choques([prenda("arriba"), prenda("abajo"), b]).length, 0);
+  assert.equal(choques([capucha, prenda("abrigo", { rasgos: { corte: "amplio" } })]).length, 0);
+  assert.deepEqual(limpiarRasgos({ capucha: "sí", cuello: "alto", corte: "raro" }), { cuello: "alto" });
+});
+
+test("las sugerencias respetan las capas y reparten las chaquetas", () => {
+  const b = borreguito(), otras = [1, 2, 3].map(() => prenda("abrigo", { temporadas: ["primavera", "otoño"], rasgos: { corte: "amplio" } }));
+  const armario = [b, ...otras, prenda("arriba"), prenda("abajo"), prenda("abajo"), prenda("calzado"),
+    prenda("capa", { nombre: "Sudadera con capucha" }), prenda("capa"), prenda("capa")];
+  const recientes = [], cuenta = {};
+  for (let i = 0; i < 400; i++) {
+    const o = sugerir(armario, { temporada: "invierno", recientes });
+    assert.equal(choques(o).length, 0);
+    recientes.unshift(o.map((p) => p.id));
+    recientes.length = Math.min(recientes.length, 10);
+    for (const p of o) cuenta[p.id] = (cuenta[p.id] || 0) + 1;
+  }
+  for (const a of [b, ...otras]) assert.ok(cuenta[a.id] > 25 && cuenta[a.id] < 180, `${a.nombre || a.id}: ${cuenta[a.id]}`);
+});
+
+test("en invierno casi no sale una chaqueta que abriga poco", () => {
+  const poco = prenda("abrigo", { temporadas: ["otoño"], rasgos: { calor: "poco" } }), medio = prenda("abrigo", { temporadas: ["invierno"] });
+  const armario = [poco, medio, prenda("arriba"), prenda("abajo")];
+  const veces = (p) => { let n = 0; for (let i = 0; i < 300; i++) n += sugerir(armario, { temporada: "invierno" }).includes(p); return n; };
+  assert.ok(veces(poco) * 2 < veces(medio));
 });

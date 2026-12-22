@@ -1,5 +1,5 @@
 // Portada del vestidor: el outfit del día en el espejo, los saltos a cada categoría y las muestras de color.
-import { CATEGORIAS, COLORES, sugerir } from "./modelo.js";
+import { CATEGORIAS, COLORES } from "./modelo.js";
 
 const $ = (id) => document.getElementById(id);
 const CLARAS = new Set(["blanco", "beige", "gris", "amarillo"]);
@@ -9,14 +9,14 @@ export const fondo = (p) => (CLARAS.has(p.color) ? "cielo" : "rosa");
 const temporadaDe = (fecha) => ["invierno", "primavera", "verano", "otoño"][Math.floor(((fecha.getMonth() + 1) % 12) / 3)];
 
 /**
- * `tablero(lista)` devuelve el HTML del conjunto y `usar(lista)` lo lleva al taller.
+ * `tablero(lista)` devuelve el HTML del conjunto, `combinar(opciones)` propone uno y `usar(lista)` lo lleva al taller.
  * Devuelve la función que repinta la portada cuando cambian las prendas.
  */
-export function crearPortada({ tablero, usar }) {
+export function crearPortada({ tablero, combinar, usar }) {
   let ropa = [], ids = [];
   const lista = () => ids.map((id) => ropa.find((p) => p.id === id)).filter(Boolean);
   const proponer = () => {
-    ids = sugerir(ropa, { temporada: temporadaDe(new Date()), anterior: lista() }).map((p) => p.id);
+    ids = combinar({ temporada: temporadaDe(new Date()) }).map((p) => p.id);
   };
   const pintarEspejo = () => {
     const o = lista();

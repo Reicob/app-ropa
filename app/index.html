@@ -72,6 +72,7 @@
     <div class="taller">
       <div class="sala">
         <div class="espejo"><div id="tablero" aria-label="Outfit en curso"></div></div>
+        <p id="c-pega" role="status" hidden></p>
         <ul id="puestas"></ul>
         <div class="barra">
           <input id="c-nombre" placeholder="Nombre del outfit" aria-label="Nombre del outfit" maxlength="60">
@@ -122,6 +123,15 @@
       <label>Color <select id="p-color"></select></label>
       <fieldset><legend>Estilo</legend><div id="p-estilos"></div></fieldset>
       <fieldset><legend>Temporada</legend><div id="p-temporadas"></div></fieldset>
+      <fieldset id="p-rasgos"><legend>Cómo sienta</legend>
+        <div><label><input type="checkbox" id="p-capucha"> Capucha</label></div>
+        <div class="cuatro">
+          <label>Cuello <select id="p-cuello"></select></label>
+          <label>Grosor <select id="p-grosor"></select></label>
+          <label>Corte <select id="p-corte"></select></label>
+          <label>Abriga <select id="p-calor"></select></label>
+        </div>
+      </fieldset>
       <label class="casilla" id="p-fondo-l"><input type="checkbox" id="p-fondo"> Mostrar la foto original, con fondo</label>
       <div class="barra">
         <button id="p-guardar" value="guardar" class="fuerte">Guardar</button>

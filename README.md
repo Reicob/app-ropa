@@ -11,6 +11,7 @@ Armario virtual: grabas un vídeo de tu ropa o cargas fotos, la app encuentra la
 - **Color.** La app compensa el tono de la luz tomando como blanco el fondo de la foto. La foto original no cambia y el color se puede corregir a mano.
 - **Tandas grandes.** Cada foto se guarda en cuanto se recorta. Si la carga se corta, se vuelven a elegir las mismas fotos y se saltan las que ya están.
 - **Clasificación.** Claude pone nombre, categoría, color, estilo y temporada. Todo se puede corregir tocando la prenda.
+- **Capas.** Cada prenda de torso guarda capucha, cuello, grosor, corte y cuánto abriga. Las sugerencias no ponen una chaqueta ceñida o de cuello alto sobre algo que no cabe debajo, y con frío evitan las que abrigan poco. Se corrige en la ficha.
 - **Outfits.** A mano, con «Combinar por mí» (reglas de color, estilo y temporada, sin IA) o pidiendo ideas a Claude para una ocasión.
 - **Monsieur Hilván.** Un modista francés con monóculo que conoce el armario: propone conjuntos, opina del outfit en curso y resuelve dudas de costura. Se le puede adjuntar una foto. La charla se guarda y se puede borrar.
 

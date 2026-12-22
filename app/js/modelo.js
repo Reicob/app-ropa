@@ -76,6 +76,7 @@ export function compensarLuz(px, lado, fuerza = 0.7) {
 /** Convierte en ficha válida lo que devuelva la IA; null si no sirve. */
 export function limpiarEtiquetas(e) {
   if (!e || typeof e !== "object" || !esCategoria(e.categoria)) return null;
+  const rasgos = tieneRasgos(e.categoria) && limpiarRasgos(e.rasgos);
   const lista = (v, validos) => (Array.isArray(v) ? validos.filter((x) => v.includes(x)) : []);
   return {
     nombre: String(e.nombre || "Prenda").trim().slice(0, 60) || "Prenda",
@@ -83,6 +84,7 @@ export function limpiarEtiquetas(e) {
     ...(e.color in COLORES ? { color: e.color } : {}),
     estilos: lista(e.estilos, ESTILOS),
     temporadas: lista(e.temporadas, TEMPORADAS),
+    ...(rasgos && Object.keys(rasgos).length ? { rasgos } : {}),
   };
 }
 
@@ -126,30 +128,96 @@ export function puntuar(outfit) {
   return pares ? suma / pares : 0;
 }
 
+// ---------- Capas ----------
+export const CUELLOS = { bajo: "Bajo o redondo", camisa: "De camisa o solapa", alto: "Alto" };
+export const GROSORES = { fino: "Fino", medio: "Medio", grueso: "Grueso" };
+export const CORTES = { "ceñido": "Ceñido", recto: "Recto", amplio: "Amplio" };
+export const CALORES = { poco: "Poco", medio: "Medio", mucho: "Mucho" };
+const CAPAS = ["arriba", "vestido", "capa", "abrigo"]; // De dentro afuera.
+export const tieneRasgos = (categoria) => CAPAS.includes(categoria);
+
+const RASGOS_NORMALES = {
+  arriba: { cuello: "bajo", grosor: "fino", corte: "recto", calor: "poco" },
+  vestido: { cuello: "bajo", grosor: "fino", corte: "recto", calor: "poco" },
+  capa: { cuello: "bajo", grosor: "medio", corte: "recto", calor: "medio" },
+  abrigo: { cuello: "camisa", grosor: "medio", corte: "recto", calor: "medio" },
+};
+/** Cómo sienta una prenda de torso; lo que no conste se supone por su categoría y su nombre. Null para el resto. */
+export const rasgosDe = (p) => (tieneRasgos(p.categoria)
+  ? { capucha: /capucha/i.test(p.nombre || ""), ...RASGOS_NORMALES[p.categoria], ...p.rasgos } : null);
+
+export function limpiarRasgos(r) {
+  if (!r || typeof r !== "object") return null;
+  const uno = (campo, validos) => (Object.hasOwn(validos, r[campo]) ? { [campo]: r[campo] } : {});
+  return {
+    ...(typeof r.capucha === "boolean" ? { capucha: r.capucha } : {}),
+    ...uno("cuello", CUELLOS), ...uno("grosor", GROSORES), ...uno("corte", CORTES), ...uno("calor", CALORES),
+  };
+}
+
+/** Por qué una prenda no puede ir encima de otra: { motivo, nota }. Con nota 1 no cabe; con menos, solo abulta. */
+function roce(a, b) {
+  const [dentro, fuera] = CAPAS.indexOf(a.categoria) < CAPAS.indexOf(b.categoria) ? [a, b] : [b, a];
+  const d = rasgosDe(dentro), f = rasgosDe(fuera);
+  if (!d || !f || dentro.categoria === fuera.categoria) return null;
+  const no = (motivo, nota = 1) => ({ dentro, fuera, motivo, nota });
+  if (f.cuello === "alto" && d.capucha) return no("la capucha no cabe bajo un cuello alto");
+  if (f.cuello === "alto" && d.cuello === "alto") return no("se juntan dos cuellos altos");
+  if (f.corte === "ceñido" && d.grosor !== "fino") return no("va ceñida y debajo hay una prenda con volumen");
+  if (f.corte === "ceñido" && d.corte === "amplio") return no("va ceñida y la de debajo es amplia");
+  if (d.grosor === "grueso" && (f.corte === "recto" || f.grosor === "grueso")) return no("abulta mucho", 0.2);
+  return null;
+}
+const roces = (outfit) => outfit.flatMap((a, i) => outfit.slice(i + 1).map((b) => roce(a, b))).filter(Boolean);
+/** Las parejas del outfit que no se pueden llevar una encima de otra. */
+export const choques = (outfit) => roces(outfit).filter((r) => r.nota === 1);
+
+/** Los rasgos en palabras, para Claude. */
+export function describirRasgos(p) {
+  const r = rasgosDe(p);
+  return r ? `${r.capucha ? "con capucha, " : ""}cuello ${r.cuello}, ${r.grosor}, corte ${r.corte}, abriga ${r.calor}` : "";
+}
+export const REGLA_CAPAS = "Las capas tienen que caber una encima de otra. Una prenda de cuello alto no va sobre una con capucha ni sobre otro cuello alto. Una prenda ceñida solo va sobre prendas finas que no sean amplias. Sobre una prenda gruesa, mejor un abrigo amplio que no sea grueso. Con frío, el abrigo tiene que abrigar: lo que abriga poco no sirve de abrigo de invierno. Si ninguna chaqueta encaja, deja el conjunto sin chaqueta.";
+
+const VECINAS = { invierno: ["otoño"], "otoño": ["invierno", "primavera"], primavera: ["otoño", "verano"], verano: ["primavera"] };
+
 /**
- * Propone un outfit. Respeta `fijas`, filtra por temporada y estilo cuando hay
- * con qué, y evita repetir la combinación `anterior`.
+ * Propone un outfit. Respeta `fijas`, solo pone capas que quepan unas sobre otras
+ * y prefiere la ropa de la temporada, aunque admite la de la vecina. Elige al azar
+ * entre las mejores combinaciones y da menos peso a lo que salió en `recientes`,
+ * que son listas de ids, de la última a la más antigua.
  */
-export function sugerir(prendas, { fijas = [], temporada = "", estilo = "", anterior = [], azar = Math.random } = {}) {
-  const vale = (p) =>
-    (!temporada || !p.temporadas?.length || p.temporadas.includes(temporada)) &&
-    (!estilo || !p.estilos?.length || p.estilos.includes(estilo));
+export function sugerir(prendas, { fijas = [], temporada = "", estilo = "", recientes = [], azar = Math.random } = {}) {
+  const ajuste = (p) => (!temporada || !p.temporadas?.length || p.temporadas.includes(temporada) ? 1
+    : p.temporadas.some((t) => VECINAS[temporada].includes(t)) ? 0.6 : 0);
+  const vale = (p) => ajuste(p) > 0 && (!estilo || !p.estilos?.length || p.estilos.includes(estilo));
   const de = (cat) => {
     const todas = prendas.filter((p) => p.categoria === cat);
     const buenas = todas.filter(vale);
     return buenas.length ? buenas : ["arriba", "abajo", "calzado"].includes(cat) ? todas : [];
   };
   const grupos = Object.fromEntries(CATEGORIAS.map((c) => [c.id, de(c.id)]));
-  const uno = (l) => l[Math.floor(azar() * l.length)];
+  const veces = new Map();
+  recientes.forEach((ids, i) => ids.forEach((id) => veces.set(id, (veces.get(id) || 0) + 1 / (1 + i / 3))));
+  // Lo que abriga una chaqueta pesa según el frío que haga.
+  const calienta = (p) => (["capa", "abrigo"].includes(p.categoria)
+    && { invierno: { poco: 0.15, mucho: 1.5 }, verano: { medio: 0.4, mucho: 0.1 } }[temporada]?.[rasgosDe(p).calor]) || 1;
+  const peso = (p) => (ajuste(p) || 0.3) * calienta(p) / (1 + 2 * (veces.get(p.id) || 0));
+  const elegir = (lista, valor) => {
+    let r = azar() * lista.reduce((n, x) => n + valor(x), 0);
+    return lista.find((x) => (r -= valor(x)) < 0) || lista.at(-1);
+  };
   const hay = (cat) => fijas.some((p) => p.categoria === cat);
   const frio = temporada === "invierno" ? 0.9 : temporada === "verano" ? 0 : 0.45;
-  const clave = (o) => o.map((p) => p.id).sort().join();
-  const previa = clave(anterior);
-  let mejor = null, nota = -1;
-  for (let i = 0; i < 40; i++) {
+  const clave = (ids) => [...ids].sort().join();
+  const ultima = clave(recientes[0] || []);
+  const vistos = new Map();
+  for (let i = 0; i < 60; i++) {
     let o = [...fijas];
     const anadir = (cat, prob = 1) => {
-      if (!hay(cat) && grupos[cat].length && azar() < prob) o = ponerPrenda(o, uno(grupos[cat]));
+      if (hay(cat) || azar() >= prob) return;
+      const caben = grupos[cat].filter((p) => !choques([p, ...o]).some((c) => c.dentro === p || c.fuera === p));
+      if (caben.length) o = ponerPrenda(o, elegir(caben, peso));
     };
     const conjunto = grupos.arriba.length && grupos.abajo.length;
     const conVestido = hay("vestido") ||
@@ -157,13 +225,17 @@ export function sugerir(prendas, { fijas = [], temporada = "", estilo = "", ante
     if (conVestido) anadir("vestido");
     else { anadir("arriba"); anadir("abajo"); }
     anadir("calzado");
-    anadir("capa", frio);
-    anadir("abrigo", frio);
+    // Unas veces manda el abrigo y otras el jersey, para que ninguno deje siempre fuera al otro.
+    for (const cat of azar() < 0.5 ? ["capa", "abrigo"] : ["abrigo", "capa"]) anadir(cat, frio);
     anadir("complemento", 0.5);
-    const n = puntuar(o) + azar() * 0.3 - (clave(o) === previa ? 1 : 0);
-    if (o.length && n > nota) { mejor = o; nota = n; }
+    const id = clave(o.map((p) => p.id));
+    if (!o.length) continue;
+    if (vistos.has(id)) { vistos.get(id).veces++; continue; }
+    vistos.set(id, { o, veces: 1, nota: puntuar(o) - roces(o).reduce((n, r) => n + r.nota, 0) - (id === ultima ? 5 : 0) });
   }
-  return mejor || [];
+  if (!vistos.size) return [];
+  const mejor = Math.max(...[...vistos.values()].map((v) => v.nota));
+  return elegir([...vistos.values()], (v) => v.veces * Math.exp((v.nota - mejor) * 8)).o;
 }
 
 /** Posición de cada prenda en el tablero, en % de su ancho y su alto. */

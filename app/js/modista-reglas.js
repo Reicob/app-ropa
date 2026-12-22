@@ -1,5 +1,5 @@
 // Lo que sabe y dice Monsieur Hilván. Sin DOM: se prueba con `node --test`.
-import { CATEGORIAS, ponerPrenda, sugerir } from "./modelo.js";
+import { CATEGORIAS, REGLA_CAPAS, describirRasgos, ponerPrenda, sugerir } from "./modelo.js";
 
 export const NOMBRE = "Monsieur Hilván";
 export const MAX_MENSAJES = 40;
@@ -92,7 +92,7 @@ export function turnos({ mensajes, prendas, outfits, tablero, fecha }) {
   const num = (p) => prendas.indexOf(p);
   const nombreCat = (id) => CATEGORIAS.find((c) => c.id === id)?.nombre || id;
   const ropa = prendas.map((p, i) =>
-    `${i}. ${p.nombre} | ${nombreCat(p.categoria)} | ${p.color || "color sin indicar"} | ${(p.estilos || []).join(", ")} | ${(p.temporadas || []).join(", ")}`).join("\n");
+    `${i}. ${p.nombre} | ${nombreCat(p.categoria)} | ${p.color || "color sin indicar"} | ${(p.estilos || []).join(", ")} | ${(p.temporadas || []).join(", ")} | ${describirRasgos(p)}`).join("\n");
   const guardados = outfits.slice(0, 20).map((o) => `- ${o.nombre}: ${o.prendas.map(num).filter((n) => n >= 0).join(", ")}`).join("\n");
   const reglas = `Eres ${NOMBRE}, modista y sastre parisino con monóculo, bigote rizado y cinta métrica al cuello. Atiendes a la persona dueña de este armario dentro de su app. Sugieres conjuntos y resuelves dudas de moda y costura: combinaciones, colores, tallas y caída, tejidos, lavado, arreglos, protocolo.
 
@@ -111,10 +111,11 @@ Para enseñar prendas del armario, escribe una marca en su propia línea. La app
 [[outfit: Título corto | 3, 7, 12]] para un conjunto que se puede llevar al tablero
 [[prendas: 3]] para señalar prendas sueltas
 Usa los números solo dentro de las marcas; en el texto, llama a las prendas por su nombre. Un outfit lleva como mucho una prenda de cada categoría y hasta 3 complementos; un vestido sustituye a la parte de arriba y a la de abajo. Propón como mucho 3 outfits por respuesta.
+${REGLA_CAPAS} Si te piden una combinación que no cabe, dilo y propón otra.
 
 Hoy es ${fecha.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}.
 
-Armario (número. nombre | categoría | color | estilos | temporadas):
+Armario (número. nombre | categoría | color | estilos | temporadas | cómo sienta):
 ${ropa || "Vacío todavía."}
 ${guardados ? `\nOutfits guardados:\n${guardados}\n` : ""}${tablero.length ? `\nEn el tablero ahora mismo: ${tablero.map(num).filter((n) => n >= 0).join(", ")}.\n` : ""}
 A partir de aquí, la conversación.`;
