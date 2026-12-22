@@ -71,9 +71,13 @@
 @keyframes mo-brillo { to { opacity: .1 } }
 
 @media (max-width: 680px) {
-  .modista .mo-abrir { width: 68px; height: 68px }
   .mo-panel { position: fixed; inset: 0; width: auto; height: 100dvh; border: 0; border-radius: 0 }
 }
-/* En el móvil la navegación ocupa el borde de abajo. */
-@media (max-width: 720px) { .modista:not(.mo-abierta) { bottom: calc(76px + env(safe-area-inset-bottom, 0px)) } }
+/* En el móvil el modista es un hueco más de la barra de abajo: suelto taparía los botones de la página. */
+@media (max-width: 720px) {
+  .modista:not(.mo-abierta) { right: 14px; bottom: calc(6px + env(safe-area-inset-bottom, 0px)) }
+  .modista .mo-abrir { width: 50px; height: 50px; border-width: 2px; box-shadow: none }
+  .mo-idea { display: none }
+  body:has(.modista) nav { padding-right: 76px }
+}
 @media (prefers-reduced-motion: reduce) { .modista * { animation: none !important } }
