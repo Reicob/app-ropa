@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <title>Mi armario</title>
-<meta name="claude:search" content="Armario virtual en español. Se graba un vídeo de la ropa o se cargan fotos, se confirma cada prenda encontrada, se recorta el fondo y cada prenda queda colgada en su barra por categoría. Permite crear outfits a mano sobre un tablero, pedir combinaciones y guardarlas. Un modista francés con monóculo sugiere conjuntos y responde dudas de moda. También: closet, guardarropa, organizador de ropa.">
+<meta name="claude:search" content="Armario virtual en español. Se graba un vídeo de la ropa o se cargan fotos, se confirma cada prenda encontrada, se recorta el fondo y cada prenda queda ordenada por categoría. Tiene aspecto de vestidor parisino burdeos, con un espejo que muestra el outfit del día. Permite crear outfits a mano sobre un tablero, pedir combinaciones y guardarlas. Un modista francés con monóculo sugiere conjuntos y responde dudas de moda. Las fotos se ven por separado: prendas sueltas y prendas puestas. También: closet, guardarropa, organizador de ropa.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Gabarito:wght@600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@11..96,500..600&family=Instrument+Sans:wght@400..700&display=swap">
 <link rel="stylesheet" href="estilos.css">
 <link rel="stylesheet" href="modista.css">
 </head>
@@ -14,7 +14,9 @@
 <header>
   <h1>Mi armario</h1>
   <nav aria-label="Secciones">
-    <a href="#armario">Armario</a><a href="#crear">Crear outfit</a><a href="#outfits">Guardados</a>
+    <a href="#armario"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9V7.6c2.6-.4 2.8-4.1 0-4.1-1.5 0-2.3.9-2.3 2.1M12 9 2.5 16.5c-.8.7-.4 2 .7 2h17.6c1.1 0 1.5-1.3.7-2z"/></svg>Armario</a>
+    <a href="#crear"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V10a6 6 0 0 1 12 0v11zM4 21h16M9.5 15.5l4-5"/></svg>Crear outfit</a>
+    <a href="#outfits"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h12V21l-6-4.5L6 21z"/></svg>Guardados</a>
   </nav>
   <claude-header></claude-header>
 </header>
@@ -23,16 +25,39 @@
 
 <main>
   <section id="v-armario">
-    <div class="barra">
-      <button id="b-video" class="fuerte">Grabar o subir vídeo</button>
-      <button id="b-fotos">Añadir fotos</button>
-      <button id="b-carpeta">Añadir carpeta</button>
+    <div id="portada" class="sala" hidden>
+      <div class="texto">
+        <p id="d-fecha"></p>
+        <h2>Hoy te pondría esto</h2>
+        <ul id="d-prendas"></ul>
+        <div class="barra">
+          <button id="d-usar" class="claro">Llevar al taller</button>
+          <button id="d-otra">Otra idea</button>
+        </div>
+      </div>
+      <div class="espejo"><div id="d-luna"></div></div>
+    </div>
+    <div id="modos" role="group" aria-label="Qué fotos ver">
+      <button data-modo="sueltas" aria-pressed="true">Sueltas</button>
+      <button data-modo="puestas" aria-pressed="false">Puestas</button>
+    </div>
+    <div class="barra" id="filtros">
+      <details id="anadir">
+        <summary class="fuerte">Añadir ropa</summary>
+        <div>
+          <button id="b-fotos">Añadir fotos</button>
+          <button id="b-carpeta">Añadir carpeta</button>
+          <button id="b-video">Grabar o subir vídeo</button>
+        </div>
+      </details>
       <button id="b-etiquetar" hidden>Etiquetar con Claude</button>
       <button id="b-revisar" hidden>Mejorar recortes</button>
       <input id="f-buscar" type="search" placeholder="Buscar prenda" aria-label="Buscar prenda">
       <select id="f-color" aria-label="Color"></select>
       <select id="f-temporada" aria-label="Temporada"></select>
+      <div id="muestras" role="group" aria-label="Filtrar por color"></div>
     </div>
+    <div id="saltos" role="group" aria-label="Ir a una categoría"></div>
     <input id="i-video" type="file" accept="video/*" hidden>
     <input id="i-cambio" type="file" accept="image/*" hidden>
     <input id="i-carpeta" type="file" webkitdirectory multiple hidden>
@@ -44,8 +69,8 @@
 
   <section id="v-crear" hidden>
     <div class="taller">
-      <div>
-        <div id="tablero" aria-label="Outfit en curso"></div>
+      <div class="sala">
+        <div class="espejo"><div id="tablero" aria-label="Outfit en curso"></div></div>
         <ul id="puestas"></ul>
         <div class="barra">
           <input id="c-nombre" placeholder="Nombre del outfit" aria-label="Nombre del outfit" maxlength="60">
@@ -64,13 +89,14 @@
           <button>Pedir ideas a Claude</button>
         </form>
         <div id="ideas"></div>
+        <p id="c-falta" class="nota" hidden></p>
         <div id="cajones" class="barra" role="group" aria-label="Categoría"></div>
         <div id="bandeja"></div>
       </div>
     </div>
   </section>
 
-  <section id="v-outfits" hidden><div id="guardados"></div></section>
+  <section id="v-outfits" hidden><h2 class="titular">Guardados</h2><div id="guardados"></div></section>
 </main>
 
 <dialog id="ficha" aria-label="Ficha de la prenda">
@@ -78,6 +104,7 @@
     <div>
       <img id="p-foto" alt="">
       <div id="p-vistas"></div>
+      <label class="casilla"><input type="checkbox" id="p-puesta"> En esta foto la llevo puesta</label>
       <div class="barra">
         <button type="button" id="p-principal">Usar como principal</button>
         <button type="button" id="p-separar">Separar</button>

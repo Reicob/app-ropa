@@ -7,10 +7,10 @@
   --mo-panel: var(--panel, #f1f1f4);
   --mo-linea: var(--linea, #d5d6dd);
   --mo-acento: var(--azul, #1f3fe0);
-  --mo-sobre-acento: #fff;
+  --mo-sobre-acento: var(--sobre-accion, #fff);
   --mo-lienzo: var(--tablero, #e6e8f0);
   --mo-radio: 18px;
-  --mo-pared: #f3b7a6;
+  --mo-pared: #a9c9ea;
   --mo-traje: #54203f; --mo-solapa: #3d142d; --mo-camisa: #fff; --mo-lazo: #d8322f;
   --mo-piel: #f2c9a5; --mo-sombra: #d79f7a; --mo-pelo: #33241f; --mo-oro: #d9a227; --mo-cinta: #ffd23f;
   position: fixed; z-index: 20; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom));
@@ -74,4 +74,6 @@
   .modista .mo-abrir { width: 68px; height: 68px }
   .mo-panel { position: fixed; inset: 0; width: auto; height: 100dvh; border: 0; border-radius: 0 }
 }
+/* En el móvil la navegación ocupa el borde de abajo. */
+@media (max-width: 720px) { .modista:not(.mo-abierta) { bottom: calc(76px + env(safe-area-inset-bottom, 0px)) } }
 @media (prefers-reduced-motion: reduce) { .modista * { animation: none !important } }

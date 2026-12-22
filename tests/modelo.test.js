@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { armonia, componer, hacerPrincipal, limpiarAjuste, limpiarEtiquetas, limpiarGrupos, limpiarHallazgos, nombreColor, ponerPrenda, separar, sugerir, unir } from "../app/js/modelo.js";
+import { armonia, componer, fotoSuelta, fotosPuestas, hacerPrincipal, haySuelta, marcarPuesta, limpiarAjuste, limpiarEtiquetas, limpiarGrupos, limpiarHallazgos, nombreColor, ponerPrenda, separar, sugerir, unir } from "../app/js/modelo.js";
 
 let n = 0;
 const prenda = (categoria, mas = {}) => ({ id: `p${n++}`, categoria, color: "negro", estilos: ["casual"], temporadas: [], ...mas });
@@ -108,4 +108,34 @@ test("el ajuste gira solo prendas solas y recorta solo las puestas", () => {
   assert.deepEqual(limpiarAjuste({ puesta: true, giro: 90, caja }), { puesta: true, giro: 0, caja });
   assert.deepEqual(limpiarAjuste({ puesta: false, giro: 270, caja }), { puesta: false, giro: 270, caja: null });
   assert.deepEqual(limpiarAjuste({ giro: 45 }), { puesta: false, giro: 0, caja: null });
+});
+
+test("elige la foto que enseña la prenda sola", () => {
+  const plana = { id: "s", original: "o1", recorte: "r1", conFondo: false };
+  const puesta = { id: "w", original: "o2", recorte: "r2", conFondo: false, puesta: true };
+  assert.equal(fotoSuelta(plana), plana);
+  assert.equal(fotoSuelta(puesta), null, "el recorte de una foto puesta incluye a la persona");
+  const recortada = { ...puesta, limpia: true };
+  assert.equal(fotoSuelta(recortada), recortada);
+  assert.equal(fotoSuelta({ ...puesta, vistas: [plana] }), plana);
+  const conFondo = { ...plana, conFondo: true, vistas: [recortada] };
+  assert.equal(fotoSuelta(conFondo), conFondo, "si se ha elegido ver el fondo, se respeta");
+});
+
+test("relaciona las fotos sueltas y puestas de una prenda", () => {
+  const p = { id: "s", original: "o1", recorte: "r1", vistas: [{ id: "w", original: "o2", recorte: "r2", puesta: true, limpia: true }] };
+  assert.deepEqual(fotosPuestas(p).map((f) => f.id), ["w"]);
+  assert.ok(haySuelta(p));
+  const cambiada = marcarPuesta(p, "", true);
+  assert.deepEqual(fotosPuestas(cambiada).map((f) => f.id), ["s", "w"]);
+  assert.ok(!haySuelta(cambiada));
+  assert.equal(marcarPuesta(p, "w", false).vistas[0].limpia, false);
+  const girada = hacerPrincipal(p, "w");
+  assert.equal(girada.puesta, true);
+  assert.equal(girada.vistas[0].puesta, false);
+});
+
+test("al agrupar, la principal es la foto de la prenda sola", () => {
+  const lista = [{ id: "w", puesta: true }, { id: "s" }];
+  assert.equal(limpiarGrupos([{ prendas: [0, 1], principal: 0 }], lista, new Set(["w"]), [])[0].principal, "s");
 });

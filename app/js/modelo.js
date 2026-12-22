@@ -193,8 +193,10 @@ export function limpiarGrupos(r, lista, nuevas, previas) {
     const repetida = previas.some((u) => ids.every((id) => u.ids.includes(id)));
     if (ids.length < 2 || repetida || !ids.some((id) => nuevas.has(id))) return [];
     ids.forEach((id) => usadas.add(id));
-    const principal = lista[g.principal]?.id;
-    return [{ ids, principal: ids.includes(principal) ? principal : ids[0] }];
+    // De principal, mejor una foto de la prenda sola.
+    const suyas = ids.map((id) => lista.find((p) => p.id === id));
+    const elegida = suyas.find((p) => p === lista[g.principal]) || suyas[0];
+    return [{ ids, principal: (elegida.puesta && suyas.find((p) => !p.puesta) || elegida).id }];
   });
 }
 
@@ -210,7 +212,26 @@ export function separar(prenda, id) {
   return [{ ...prenda, vistas: prenda.vistas.filter((v) => v.id !== id) }, prenda.vistas.find((v) => v.id === id)];
 }
 
-const DE_FOTO = ["original", "recorte", "conFondo", "revisada"];
+/**
+ * ¿Hay un recorte en el que se ve solo la prenda? El de una foto puesta incluye a
+ * la persona, salvo que se haya hecho dentro de la caja de la prenda (`limpia`).
+ */
+export const sinModelo = (f) => Boolean(f.recorte) && !f.conFondo && (!f.puesta || Boolean(f.limpia));
+
+const fotosDe = (p) => [p, ...(p.vistas || [])];
+/** La foto que enseña la prenda sin nadie dentro; null si solo hay fotos puestas sin recortar. */
+export const fotoSuelta = (p) =>
+  fotosDe(p).find((f) => sinModelo(f) || (f.conFondo && !f.puesta)) || fotosDe(p).find((f) => !f.puesta) || null;
+/** Las fotos en las que se ve la prenda puesta. */
+export const fotosPuestas = (p) => fotosDe(p).filter((f) => f.puesta);
+export const haySuelta = (p) => fotosDe(p).some((f) => !f.puesta);
+
+/** Cambia si en una foto (la principal o una de las vistas) la prenda sale puesta. */
+export const marcarPuesta = (p, id, puesta) => (id
+  ? { ...p, vistas: p.vistas.map((v) => (v.id === id ? { ...v, puesta, limpia: false } : v)) }
+  : { ...p, puesta, limpia: false });
+
+const DE_FOTO = ["original", "recorte", "conFondo", "revisada", "puesta", "limpia"];
 /** Cambia la foto principal por la de una de sus vistas. */
 export function hacerPrincipal(prenda, id) {
   const de = (p) => Object.fromEntries(DE_FOTO.map((k) => [k, p[k] ?? (k === "recorte" ? "" : false)]));

@@ -61,7 +61,7 @@ export async function montarModista({ almacen, datos, porId, imagen, leerFoto, v
     <button type="button" class="mo-foto" aria-label="Adjuntar una foto"${fotos ? "" : " hidden"}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h4l1.5-2.5h5L16 8h4v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg></button>
     <textarea id="mo-texto" rows="1" maxlength="1500" placeholder="Pregúntele algo" aria-label="Mensaje para ${NOMBRE}"></textarea>
     <button type="submit" class="mo-enviar">Enviar</button>
-    <input type="file" id="mo-archivo" accept="${fotos?.mediaTypes.join(",") || "image/*"}" hidden>
+    <input type="file" id="mo-archivo" accept="${fotos?.mediaTypes?.join(",") || "image/*"}" hidden>
   </form>
 </section>`;
   document.body.append(raiz);
