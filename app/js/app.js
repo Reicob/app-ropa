@@ -1,6 +1,7 @@
 import {
   CATEGORIAS, COLORES, ESTILOS, TEMPORADAS, componer, familiasPorComparar, hacerPrincipal, limpiarGrupos, ponerPrenda, separar, sugerir, unir,
 } from "./modelo.js";
+import { crearPortada, fondo } from "./portada.js";
 import { abrirAlmacen } from "./datos.js";
 import { girar, hojas, huella, procesar, recortarDentro } from "./fotos.js";
 import { fotogramas, recortarCaja } from "./video.js";
@@ -41,28 +42,25 @@ async function intentar(f) {
 }
 
 // ---------- Armario ----------
-const PERCHA = '<svg viewBox="0 0 72 40" fill="none" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M36 20v-4c6-1 7-9 0-10-4 0-6 2-6 5M36 20 6 36h60z"/></svg>';
-const VACIO = `<div class="vacio"><div><h2>Cuelga aquí tu ropa</h2>
-<p class="nota">Extiende la ropa y grábala despacio con el móvil. Claude busca cada prenda en el vídeo y tú confirmas cuáles son tuyas.</p>
-<p class="nota">Para el primer intento, graba cinco o seis prendas separadas, con buena luz. Párate unos dos segundos sobre cada una, entera en el encuadre. También puedes añadir fotos sueltas.</p></div>
-<svg viewBox="0 0 520 380" role="img" aria-label="Barra con ropa colgada"><g fill="none" stroke="var(--barra)" stroke-linecap="round"><path d="M10 40h500" stroke-width="9"/><g stroke-width="5"><path d="M115 78V60c14-3 13-24-1-24"/><path d="M270 78V60c14-3 13-24-1-24"/><path d="M420 78V60c14-3 13-24-1-24"/></g></g>
-<path d="M85 82q30 20 60 0l42 28-20 44-20-10v160H83V144l-20 10-20-44z" fill="#ff5a36"/><path d="M85 82q30 20 60 0l8 5q-38 28-76 0z" fill="#c93d1e"/>
-<path d="M232 82h76l12 270h-38l-12-190-12 190h-38z" fill="#1f3fe0"/><path d="M232 82h76l1 18h-78z" fill="#142a9c"/>
-<path d="M390 82h60l44 34-8 130h-22l-4-70v160h-80V176l-4 70h-22l-8-130z" fill="#f4bd2f"/><path d="M420 82v254" stroke="#b98512" stroke-width="4"/><path d="M390 82h60l-30 62z" fill="#d79c18"/></svg></div>`;
+const VACIO = `<div class="vacio"><h2>Cuelga aquí tu ropa</h2>
+<p>Haz una foto a cada prenda, sola y también puesta para ver el corte. Claude las recorta, las clasifica y las cuelga en su sitio.</p>
+<p>Si prefieres ir más rápido, extiende la ropa y grábala despacio con el móvil: tú confirmas qué prendas son tuyas.</p></div>`;
 
+let pintarPortada;
 function pintarArmario() {
   if (!cargado) return;
+  pintarPortada(prendas);
   if (!prendas.length) { $("barras").innerHTML = pendientes.length ? "" : VACIO; return; }
   const q = $("f-buscar").value.trim().toLowerCase(), color = $("f-color").value, temp = $("f-temporada").value;
   const vistas = prendas.filter((p) =>
     (!q || p.nombre.toLowerCase().includes(q)) && (!color || p.color === color) &&
     (!temp || !p.temporadas?.length || p.temporadas.includes(temp)));
-  const bloque = (nombre, cuelga, lista) => !lista.length ? "" :
-    `<div class="seccion"><h2>${nombre} <span>${lista.length}</span></h2><div class="colgadas${cuelga ? "" : " balda"}">${lista.map((p) =>
-      `<button class="prenda" data-prenda="${esc(p.id)}">${cuelga ? PERCHA : ""}${imagen(p)}${p.vistas?.length ? `<i title="Fotos">${p.vistas.length + 1}</i>` : ""}<span>${esc(p.nombre)}</span></button>`).join("")}</div></div>`;
+  const bloque = (id, nombre, lista) => !lista.length ? "" :
+    `<div class="seccion" id="s-${id}"><h2>${nombre} <span>${lista.length}</span></h2><div class="colgadas${lista.length > 4 ? " grande" : ""}">${lista.map((p) =>
+      `<button class="prenda ${fondo(p)}" data-prenda="${esc(p.id)}"><b>${imagen(p)}</b>${p.vistas?.length ? `<i title="Fotos">${p.vistas.length + 1}</i>` : ""}<span>${esc(p.nombre)}</span></button>`).join("")}</div></div>`;
   $("barras").innerHTML =
-    bloque("Sin clasificar", false, vistas.filter((p) => !p.categoria)) +
-    CATEGORIAS.map((c) => bloque(c.nombre, c.cuelga, vistas.filter((p) => p.categoria === c.id))).join("") ||
+    bloque("sin", "Sin clasificar", vistas.filter((p) => !p.categoria)) +
+    CATEGORIAS.map((c) => bloque(c.id, c.nombre, vistas.filter((p) => p.categoria === c.id))).join("") ||
     '<p class="nota">Ninguna prenda coincide con esos filtros.</p>';
 }
 const pintarBotonEtiquetar = () => {
@@ -220,13 +218,13 @@ function pintarUniones() {
     `<div class="seccion"><h2>¿Es la misma prenda? <span>${lista.length} por revisar</span></h2>
 <p class="nota">Al unirlas, la prenda cuelga una sola vez y guarda todas sus fotos. Después puedes separarlas desde su ficha.</p>
 ${lista.length > 1 ? '<button data-union-accion="todas">Unir todas</button>' : ""}
-${lista.map((u) => {
+<div class="uniones">${lista.map((u) => {
       const suyas = deUnion(u), principal = porId(u.principal) || suyas[0];
       return `<div class="union" data-union="${esc(u.id)}"><h3>${esc(principal.nombre)}</h3><div>${suyas.map((p) => {
         const s = `u-${esc(u.id)}-${esc(p.id)}`;
         return `<div>${imagen(p, p.nombre)}<label><input type="checkbox" id="${s}-si" value="${esc(p.id)}"${marca(`${s}-si`, true)}> Es la misma</label><label><input type="radio" id="${s}-pr" name="pr-${esc(u.id)}" value="${esc(p.id)}"${marca(`${s}-pr`, p === principal)}> Principal</label></div>`;
       }).join("")}</div><div class="barra"><button class="fuerte" data-union-accion="si">Unir</button><button data-union-accion="no">No son la misma</button></div></div>`;
-    }).join("")}</div>`;
+    }).join("")}</div></div>`;
 }
 
 async function unirPrendas(principal, otras) {
@@ -361,6 +359,7 @@ function verFotoFicha() {
   if (!v) vista = "";
   const ref = v ? refFoto(v) : abierta.recorte && !$("p-fondo").checked ? abierta.recorte : abierta.original;
   $("p-foto").src = almacen.urlFoto(ref);
+  $("p-foto").className = fondo(abierta);
   $("p-vistas").innerHTML = !abierta.vistas?.length ? "" : [{ ...abierta, id: "" }, ...abierta.vistas].map((x, i) =>
     `<button type="button" data-vista="${esc(x.id)}" aria-pressed="${x.id === vista}" aria-label="Foto ${i + 1}">${imagen(x)}</button>`).join("");
   $("p-principal").hidden = $("p-separar").hidden = !v;
@@ -452,7 +451,7 @@ function pintarCrear() {
   $("cajones").innerHTML = usadas.map((c) =>
     `<button data-cajon="${c.id}" aria-pressed="${c.id === cajon}">${c.nombre}</button>`).join("");
   $("bandeja").innerHTML = prendas.filter((p) => p.categoria === cajon).map((p) =>
-    `<button data-poner="${esc(p.id)}" aria-pressed="${borrador.includes(p.id)}" aria-label="${esc(p.nombre)}" title="${esc(p.nombre)}">${imagen(p)}</button>`).join("");
+    `<button class="${fondo(p)}" data-poner="${esc(p.id)}" aria-pressed="${borrador.includes(p.id)}" aria-label="${esc(p.nombre)}" title="${esc(p.nombre)}">${imagen(p)}</button>`).join("");
 }
 function pintarIdeas() {
   $("ideas").innerHTML = ideas.map((o, i) =>
@@ -511,11 +510,16 @@ const alPulsar = (id, atributo, f) => $(id).addEventListener("click", (ev) => {
 });
 function navegar() {
   const v = ["armario", "crear", "outfits"].find((x) => `#${x}` === location.hash) || "armario";
+  document.body.dataset.vista = v;
   for (const s of document.querySelectorAll("main > section")) s.hidden = s.id !== `v-${v}`;
   for (const a of document.querySelectorAll("nav a"))
     a.hash === `#${v}` ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
 }
 function preparar() {
+  pintarPortada = crearPortada({
+    tablero: (lista) => tableroHTML(lista, "div"),
+    usar: (lista) => { vaciar(); borrador = lista.map((p) => p.id); location.hash = "crear"; pintarCrear(); },
+  });
   $("f-color").innerHTML = opciones(Object.keys(COLORES), "Todos los colores");
   $("p-color").innerHTML = opciones(Object.keys(COLORES), "Sin indicar");
   $("f-temporada").innerHTML = $("c-temporada").innerHTML = opciones(TEMPORADAS, "Todo el año");

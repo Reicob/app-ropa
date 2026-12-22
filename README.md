@@ -35,3 +35,9 @@ En local, con Node instalado: `npm start` y abre http://localhost:8080. Pruebas 
 ## Terceros
 
 En `app/vendor/`: [ONNX Runtime Web](https://www.npmjs.com/package/onnxruntime-web) 1.31.1 (MIT) y el modelo U²-Netp de [U²-Net](https://github.com/xuebinqin/U-2-Net) (Apache 2.0), tomado del paquete npm `@rmbg/model-u2netp` 0.0.1 y guardado en base64 dentro de `u2netp.js`.
+
+## Aspecto
+
+Vestidor parisino: burdeos, espejo azul cielo y fichas rosas o azules según la ropa sea oscura o clara. Los colores y tipografías son las variables del principio de `app/estilos.css`; `app/js/portada.js` pinta el outfit del día, los saltos a categorías y las muestras de color.
+
+Para ver el diseño sin tocar ningún armario, `sh demo/montar.sh /tmp/demo` monta la app con ropa dibujada.
