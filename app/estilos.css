@@ -99,7 +99,7 @@ input[type=radio], input[type=checkbox] { width: 20px; height: 20px; accent-colo
 #d-falla fieldset label:has(input:checked) { background: #a9c9ea; border-color: #a9c9ea; color: #2a0a13 }
 .sala .barra button { background: transparent; color: #fff; border-color: #ffffff80 }
 .sala .barra .claro, .sala .barra .fuerte { background: #a9c9ea; border-color: #a9c9ea; color: #2a0a13 }
-#portada .espejo { width: min(100%, 520px); place-self: end center; margin-bottom: 34px }
+#portada .espejo { width: min(100%, 520px); place-self: start center; margin-bottom: 34px }
 #d-luna { aspect-ratio: 5 / 6 }
 #d-luna > div { position: absolute; inset: 11% 5% 3% }
 #portada::before { right: 51% }
