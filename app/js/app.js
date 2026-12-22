@@ -5,6 +5,7 @@ import { abrirAlmacen } from "./datos.js";
 import { girar, hojas, huella, procesar, recortarDentro } from "./fotos.js";
 import { fotogramas, recortarCaja } from "./video.js";
 import { agrupar, buscarPrendas, etiquetar, fotosPorTanda, prepararIA, proponer, textoError } from "./ia.js";
+import { montarModista } from "./modista.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -504,6 +505,25 @@ function pintarOutfits() {
   }).join("") || '<p class="nota">Aún no hay outfits guardados. Crea uno y aparecerá aquí.</p>';
 }
 
+// ---------- Modista ----------
+let modista = null;
+/** Se llama cuando el armario ya está cargado, para que pueda sugerir desde el principio. */
+const abrirModista = () => {
+  modista ??= montarModista({
+    almacen, porId, imagen,
+    datos: () => ({ prendas: prendas.filter((p) => p.categoria), outfits, tablero: puestas() }),
+    leerFoto: (p) => leerFoto(refFoto(p)),
+    verOutfit: (lista, nombre) => {
+      borrador = lista.map((p) => p.id);
+      fijas.clear();
+      editando = null;
+      $("c-nombre").value = nombre.slice(0, 60);
+      location.hash = "crear";
+      pintarCrear();
+    },
+  });
+};
+
 // ---------- Eventos ----------
 const alPulsar = (id, atributo, f) => $(id).addEventListener("click", (ev) => {
   const b = ev.target.closest(`[data-${atributo}]`);
@@ -651,7 +671,7 @@ async function arrancar(estado = {}) {
     if (deCache && !docs.length) return; // Aún no se sabe si está vacío de verdad.
     listos.add(col);
     if (listos.size < 3) return;
-    if (!cargado) { cargado = true; clearTimeout(lento); avisar(""); }
+    if (!cargado) { cargado = true; clearTimeout(lento); avisar(""); abrirModista(); }
     pintarUniones(); pintarDudas(); pintarArmario(); pintarCrear(); pintarOutfits(); pintarBotonEtiquetar();
   };
   const fallo = () => { clearTimeout(lento); avisar("Se ha perdido la conexión con el armario. Recarga la página."); };

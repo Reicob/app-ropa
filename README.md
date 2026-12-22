@@ -9,6 +9,7 @@ Armario virtual: grabas un vídeo de tu ropa o cargas fotos, la app encuentra la
 - **Varias fotos por prenda.** La app compara las fotos nuevas con el armario y propone unir las que muestran la misma prenda, sola o puesta. Nada se une sin confirmarlo, y se puede separar después desde la ficha.
 - **Clasificación.** Claude pone nombre, categoría, color, estilo y temporada. Todo se puede corregir tocando la prenda.
 - **Outfits.** A mano, con «Combinar por mí» (reglas de color, estilo y temporada, sin IA) o pidiendo ideas a Claude para una ocasión.
+- **Monsieur Hilván.** Un modista francés con monóculo que conoce el armario: propone conjuntos, opina del outfit en curso y resuelve dudas de costura. Se le puede adjuntar una foto. La charla se guarda y se puede borrar.
 
 ## Dónde se ejecuta
 
@@ -28,6 +29,7 @@ En local, con Node instalado: `npm start` y abre http://localhost:8080. Pruebas 
 - `app/js/fotos.js` y `recorte-worker.js`: importación y recorte.
 - `app/js/video.js`: fotogramas y recorte de cada prenda encontrada.
 - `app/js/ia.js`: peticiones a Claude.
+- `app/js/modista.js`, `modista-reglas.js` y `app/modista.css`: el asistente. Sus colores son las variables `--mo-*`.
 - `app/js/app.js`: interfaz.
 
 **No subas fotos de prendas a este repositorio.** `.gitignore` excluye `fotos/`.

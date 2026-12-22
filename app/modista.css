@@ -1,0 +1,77 @@
+/* Monsieur Hilván. Para cambiarle el aspecto bastan estas variables: las de color
+   toman las de la app y las del personaje solo se usan en su retrato. */
+.modista {
+  --mo-fondo: var(--bg, #fff);
+  --mo-tinta: var(--ink, #15161c);
+  --mo-suave: var(--suave, #5d606c);
+  --mo-panel: var(--panel, #f1f1f4);
+  --mo-linea: var(--linea, #d5d6dd);
+  --mo-acento: var(--azul, #1f3fe0);
+  --mo-sobre-acento: #fff;
+  --mo-lienzo: var(--tablero, #e6e8f0);
+  --mo-radio: 18px;
+  --mo-pared: #f3b7a6;
+  --mo-traje: #54203f; --mo-solapa: #3d142d; --mo-camisa: #fff; --mo-lazo: #d8322f;
+  --mo-piel: #f2c9a5; --mo-sombra: #d79f7a; --mo-pelo: #33241f; --mo-oro: #d9a227; --mo-cinta: #ffd23f;
+  position: fixed; z-index: 20; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; align-items: flex-end; gap: 10px; pointer-events: none;
+}
+.modista > * { pointer-events: auto }
+.modista svg { display: block; width: 100%; height: 100% }
+.modista .mo-abrir { width: 84px; height: 84px; padding: 0; border: 3px solid var(--mo-fondo); border-radius: 50%; background: var(--mo-pared); overflow: hidden; box-shadow: 0 4px 16px #0005; transition: transform .2s }
+.modista .mo-abrir:hover { transform: scale(1.06) rotate(-3deg) }
+.mo-abierta .mo-abrir { display: none }
+
+.mo-idea { display: flex; align-items: center; max-width: 270px; background: var(--mo-fondo); color: var(--mo-tinta); border: 1px solid var(--mo-linea); border-radius: var(--mo-radio) var(--mo-radio) 4px var(--mo-radio); box-shadow: 0 4px 16px #0003 }
+.modista .mo-idea button { border: 0; background: none; text-align: left; font-size: 15px; line-height: 1.35; padding: 10px 4px 10px 14px }
+.modista .mo-idea .mo-idea-no { flex: none; width: 44px; padding: 0; text-align: center; font-size: 22px }
+
+.mo-panel { width: 410px; height: min(690px, calc(100dvh - 32px)); display: flex; flex-direction: column; background: var(--mo-fondo); color: var(--mo-tinta); border: 1px solid var(--mo-linea); border-radius: var(--mo-radio); overflow: hidden; box-shadow: 0 12px 40px #0006 }
+.mo-cabecera { flex: none; display: flex; align-items: flex-end; gap: 12px; height: 116px; padding: 0 10px 0 14px; background: var(--mo-pared); color: #2b1020 }
+.mo-retrato { flex: none; width: 112px; height: 112px }
+.mo-cabecera > div:nth-child(2) { flex: 1; align-self: center }
+.mo-cabecera h2 { font-size: 23px }
+.mo-cabecera p { margin: 4px 0 0; font-size: 15px }
+.modista .mo-cabecera button { align-self: flex-start; margin-top: 8px; border: 0; background: none; color: inherit; font-size: 14px; padding: 8px }
+.modista .mo-cabecera button:hover { background: #ffffff59 }
+.modista .mo-cabecera .mo-nueva { margin: 0 0 0 -8px }
+.modista .mo-cabecera .mo-cerrar { width: 44px; font-size: 26px; line-height: 1; padding: 0 }
+
+.mo-charla { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 16px; display: flex; flex-direction: column; gap: 10px }
+.mo-charla:focus-visible { outline-offset: -3px }
+.mo-msg { max-width: 88%; padding: 10px 14px; border-radius: var(--mo-radio); overflow-wrap: anywhere; flex: none }
+.mo-msg p { margin: 0 } .mo-msg p + p, .mo-msg p + figure, .mo-msg figure + * { margin-top: 10px }
+.mo-msg small { display: block; font-size: 13px; opacity: .85 }
+.mo-modista { align-self: flex-start; background: var(--mo-panel); border-bottom-left-radius: 4px }
+.mo-modista:has(figure) { width: 88% }
+.mo-yo { align-self: flex-end; background: var(--mo-acento); color: var(--mo-sobre-acento); border-bottom-right-radius: 4px; white-space: pre-line }
+.mo-fallo { align-self: stretch; max-width: none; border: 1px solid var(--mo-linea) }
+.mo-fallo button { margin-top: 8px }
+.mo-espera { color: var(--mo-suave) }
+.mo-msg figure { margin: 0; background: var(--mo-fondo); border-radius: 12px; padding: 8px }
+.mo-msg figure div { display: grid; grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); gap: 6px; background: var(--mo-lienzo); border-radius: 8px; padding: 8px }
+.mo-msg figure img { width: 100%; height: 108px; object-fit: contain }
+.mo-msg figcaption { font-weight: 600; padding: 8px 4px 4px }
+.mo-msg figure button { width: 100% }
+
+.mo-preguntas { flex: none; display: flex; gap: 8px; overflow-x: auto; padding: 4px 16px 10px; scrollbar-width: thin }
+.mo-preguntas:empty { display: none }
+.modista .mo-preguntas button { flex: none; max-width: 230px; font-size: 14px; line-height: 1.3; font-weight: 500; text-align: left; border-radius: 14px; padding: 8px 12px }
+.mo-pie { flex: none; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; padding: 10px 12px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--mo-linea) }
+.mo-pie textarea { flex: 1; font: inherit; font-size: 16px; min-height: 44px; max-height: 130px; field-sizing: content; resize: none; padding: 9px 12px; border: 1px solid var(--mo-linea); border-radius: 12px; background: var(--mo-fondo); color: inherit }
+.mo-adjunta { flex: 1 0 100%; display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px }
+.mo-adjunta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.modista .mo-foto { width: 44px; padding: 9px; border: 0; background: none }
+.mo-foto svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round }
+.modista .mo-enviar { background: var(--mo-acento); border-color: var(--mo-acento); color: var(--mo-sobre-acento) }
+
+.mo-ojos { transform-origin: 100px 88px; animation: mo-parpadeo 5s infinite }
+.mo-pensando .mo-brillo { animation: mo-brillo 1s infinite alternate }
+@keyframes mo-parpadeo { 0%, 95%, 100% { transform: none } 97.5% { transform: scaleY(.1) } }
+@keyframes mo-brillo { to { opacity: .1 } }
+
+@media (max-width: 680px) {
+  .modista .mo-abrir { width: 68px; height: 68px }
+  .mo-panel { position: fixed; inset: 0; width: auto; height: 100dvh; border: 0; border-radius: 0 }
+}
+@media (prefers-reduced-motion: reduce) { .modista * { animation: none !important } }
