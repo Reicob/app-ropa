@@ -1,10 +1,10 @@
 import {
-  CATEGORIAS, COLORES, ESTILOS, TEMPORADAS, componer, familiasPorComparar, fotoSuelta, fotosPuestas,
-  hacerPrincipal, haySuelta, limpiarGrupos, marcarPuesta, ponerPrenda, separar, sinModelo, sugerir, unir,
+  CATEGORIAS, COLORES, ESTILOS, TEMPORADAS, componer, fotoSuelta, fotosPuestas, fusionarGrupos,
+  hacerPrincipal, haySuelta, limpiarGrupos, marcarPuesta, ponerPrenda, separar, sinModelo, sugerir, tandasPorComparar, unir,
 } from "./modelo.js";
 import { crearPortada, fondo } from "./portada.js";
 import { abrirAlmacen } from "./datos.js";
-import { girar, hojas, huella, procesar, recortarDentro } from "./fotos.js";
+import { corregirLuz, girar, hojas, huella, procesar, recortarDentro } from "./fotos.js";
 import { fotogramas, recortarCaja } from "./video.js";
 import { agrupar, buscarPrendas, etiquetar, fotosPorTanda, prepararIA, proponer, textoError } from "./ia.js";
 import { montarModista } from "./modista.js";
@@ -90,9 +90,27 @@ ${sin.length ? `<p class="nota">Sin foto puesta: ${sin.map((p) => esc(p.nombre))
 }
 const pintarBotonEtiquetar = () => {
   $("b-etiquetar").hidden = !ia.fotos || ocupado || !prendas.some((p) => !p.categoria);
+  $("b-repetidas").hidden = !ia.fotos || ocupado || prendas.some((p) => !p.categoria) || !sinComparar().length;
   $("b-revisar").hidden = !ia.fotos || ocupado || pendientesDeUnir().length > 0 || !prendas.some((p) => p.categoria && !p.revisada);
 };
 
+const pausa = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const LLENO = ["quota_exceeded", "quota_or_state"];
+/** Repite una operación que falla por un corte pasajero. Si no hay remedio, lanza el error. */
+async function insistir(f, inutil = LLENO) {
+  for (let i = 1; ; i++) {
+    try { return await f(); } catch (e) {
+      if (i === 3 || inutil.includes(e?.code)) throw e;
+      await pausa(i * 1500);
+    }
+  }
+}
+
+/**
+ * Cada foto queda guardada en cuanto se recorta, y Claude las clasifica por tandas
+ * mientras se recortan las siguientes. Si la carga se corta, basta con volver a
+ * elegir las mismas fotos: las que ya están se saltan.
+ */
 async function importar(archivos) {
   const imagenes = [...archivos].filter((f) => f.type.startsWith("image/") || /\.(hei[cf])$/i.test(f.name));
   if (!cargado || ocupado) return avisar(ocupado ? "Espera a que termine la carga en curso." : "El armario aún se está abriendo.");
@@ -100,67 +118,101 @@ async function importar(archivos) {
   ocupado = true;
   avisar("");
   pintarBotonEtiquetar();
-  const nuevas = [], ilegibles = [], conocidas = new Set(prendas.flatMap((p) => [p.id, ...(p.vistas || []).map((v) => v.id)]));
-  let repetidas = 0, sinRecorte = 0, guardado = true;
+  const ilegibles = [], conocidas = new Set(prendas.flatMap((p) => [p.id, ...(p.vistas || []).map((v) => v.id)]));
+  const etiquetado = { sin: 0, error: null }, notas = [];
+  let repetidas = 0, sinRecorte = 0, anadidas = 0, sinGuardar = 0, seguidas = 0, tanda = [], enCurso = Promise.resolve(), lleno = false;
+  const clasificar = async () => {
+    const lista = tanda;
+    tanda = [];
+    await enCurso;
+    enCurso = etiquetarTanda(lista, etiquetado);
+  };
   for (const [i, f] of imagenes.entries()) {
-    progreso(`Recortando foto ${i + 1} de ${imagenes.length}`, i / imagenes.length);
+    progreso(`Guardando foto ${i + 1} de ${imagenes.length}. No cierres la página.`, i / imagenes.length);
     let id, r;
     try {
       id = await huella(f);
       if (conocidas.has(id)) { repetidas++; continue; }
       r = await procesar(f);
     } catch { ilegibles.push(f.name); continue; }
-    conocidas.add(id);
-    if (!r.recorte) sinRecorte++;
-    guardado = await intentar(async () => {
-      const original = await almacen.subirFoto(r.original);
-      const recorte = r.recorte ? await almacen.subirFoto(r.recorte) : "";
+    try {
+      const original = await insistir(() => almacen.subirFoto(r.original));
+      const recorte = r.recorte ? await insistir(() => almacen.subirFoto(r.recorte)) : "";
       const prenda = {
         id, nombre: f.name.replace(/\.[^.]+$/, "").slice(0, 60) || "Prenda", categoria: "", color: r.color,
         estilos: [], temporadas: [], original, recorte, conFondo: false, creada: Date.now() + i,
       };
-      await almacen.guardar("prendas", prenda);
-      nuevas.push({ prenda, foto: r.original });
-    });
-    if (!guardado) break;
+      await insistir(() => almacen.guardar("prendas", prenda));
+      conocidas.add(id);
+      anadidas++;
+      seguidas = 0;
+      if (!r.recorte) sinRecorte++;
+      tanda.push({ prenda, foto: r.original });
+    } catch (e) {
+      console.warn("Guardar foto:", e);
+      sinGuardar++;
+      lleno = LLENO.includes(e?.code);
+      // Tres fallos seguidos no son mala suerte: no merece la pena seguir.
+      if (lleno || ++seguidas === 3) { sinGuardar += imagenes.length - i - 1; break; }
+    }
+    if (ia.fotos && tanda.length >= fotosPorTanda()) await clasificar();
   }
-  const notas = [];
-  if (nuevas.length) notas.push(`Prendas añadidas: ${nuevas.length}.`);
+  if (ia.fotos && tanda.length) await clasificar();
+  if (ia.fotos && anadidas) progreso("Claude está clasificando las últimas fotos", 0.98);
+  await enCurso;
+  if (sinGuardar) notas.push(lleno
+    ? `El almacén está lleno. Sin guardar: ${sinGuardar}.`
+    : `Sin guardar por un corte de conexión: ${sinGuardar}. Vuelve a elegir las mismas fotos: las que ya están se saltan.`);
+  if (anadidas) notas.push(`Fotos añadidas: ${anadidas}.`);
   if (repetidas) notas.push(`Ya estaban en el armario: ${repetidas}.`);
   if (sinRecorte) notas.push(`Se muestran con su fondo porque no se han podido recortar: ${sinRecorte}.`);
   if (ilegibles.length) notas.push(`No se han podido abrir: ${ilegibles.join(", ")}. Si son HEIC, conviértelas a JPG.`);
-  if (nuevas.length && !ia.fotos) notas.push("Toca cada prenda para indicar su categoría.");
-  if (nuevas.length && ia.fotos) {
-    await etiquetarTodas(nuevas, notas);
-    await buscarRepetidas(new Set(nuevas.map((n) => n.prenda.id)), notas);
+  if (anadidas && !ia.fotos) notas.push("Toca cada prenda para indicar su categoría.");
+  if (anadidas && ia.fotos) {
+    anotarEtiquetado(etiquetado, notas);
+    if (!etiquetado.error) await buscarRepetidas(notas);
   }
+  terminar(notas.join("\n"));
+}
+function terminar(texto) {
   ocupado = false;
   progreso("");
-  if (guardado) avisar(notas.join("\n"));
-  pintarBotonEtiquetar();
+  avisar(texto);
+  pintarTodo();
 }
 
+// Sin permiso, sin cuota o sin sesión, repetir la petición no sirve de nada.
+const SIN_REMEDIO = ["not_granted", "sampling_disabled", "rate_limited", "session_expired"];
+/** Clasifica hasta `fotosPorTanda()` prendas. No lanza: lo que falle queda contado en `cuenta`. */
+async function etiquetarTanda(lista, cuenta) {
+  if (cuenta.error) { cuenta.sin += lista.length; return; }
+  try {
+    const fotos = await Promise.all(lista.map(async (t) => corregirLuz(t.foto || await leerFoto(t.prenda.original))));
+    const fichas = await insistir(() => etiquetar(fotos), SIN_REMEDIO);
+    for (const [j, { ficha, ajuste }] of fichas.entries()) {
+      const actual = porId(lista[j].prenda.id);
+      if (!ficha) { cuenta.sin++; continue; }
+      if (!actual) continue;
+      await ajustar({ ...actual, ...(actual.categoria ? {} : ficha) }, ajuste);
+    }
+  } catch (e) {
+    console.warn("Clasificar:", e);
+    cuenta.sin += lista.length;
+    if (e?.code !== "invalid_json") cuenta.error = e;
+  }
+}
+function anotarEtiquetado({ sin, error }, notas) {
+  if (error) notas.push(textoError(error));
+  if (sin) notas.push(`Sin clasificar: ${sin}. Pulsa «Etiquetar con Claude» para seguir donde se quedó, o toca cada una para elegir su categoría.`);
+}
 async function etiquetarTodas(lista, notas) {
-  const n = fotosPorTanda();
-  let sin = 0;
+  const n = fotosPorTanda(), cuenta = { sin: 0, error: null };
   for (let i = 0; i < lista.length; i += n) {
     progreso(`Claude está clasificando la ropa: ${i} de ${lista.length}`, i / lista.length);
-    const tanda = lista.slice(i, i + n);
-    try {
-      const fichas = await etiquetar(tanda.map((t) => t.foto));
-      for (const [j, { ficha, ajuste }] of fichas.entries()) {
-        const actual = porId(tanda[j].prenda.id);
-        if (!ficha) { sin++; continue; }
-        if (!actual) continue;
-        await ajustar({ ...actual, ...(actual.categoria ? {} : ficha) }, ajuste);
-      }
-    } catch (e) {
-      notas.push(textoError(e));
-      sin += tanda.length;
-      if (e?.code !== "invalid_json") { sin += Math.max(0, lista.length - i - n); break; }
-    }
+    await etiquetarTanda(lista.slice(i, i + n), cuenta);
   }
-  if (sin) notas.push(`Sin clasificar: ${sin}. Toca cada una para elegir su categoría, o vuelve a intentarlo con Claude.`);
+  anotarEtiquetado(cuenta, notas);
+  return !cuenta.error;
 }
 
 const leerFoto = async (ref) => (await fetch(almacen.urlFoto(ref))).blob();
@@ -182,54 +234,56 @@ async function ajustar(prenda, { giro = 0, caja = null, puesta = Boolean(caja) |
   return nueva;
 }
 
-async function buscarRepetidas(nuevas, notas) {
-  const familias = familiasPorComparar(prendas, nuevas, fotosPorTanda() * 9);
-  for (const [i, lista] of familias.entries()) {
-    progreso("Claude está buscando fotos de la misma prenda", i / familias.length);
+const sinComparar = () => prendas.filter((p) => p.categoria && !p.comparada);
+/** Busca fotos de la misma prenda entre las que aún no se han comparado y el resto del armario. */
+async function buscarRepetidas(notas) {
+  const nuevas = new Set(sinComparar().map((p) => p.id));
+  const tandas = tandasPorComparar(prendas, nuevas, fotosPorTanda() * 9);
+  let grupos = [], entero = true;
+  for (const [i, lista] of tandas.entries()) {
+    progreso(`Claude está buscando fotos de la misma prenda: ${i} de ${tandas.length}`, i / tandas.length);
     try {
       const fotos = [];
       for (const p of lista) fotos.push(await leerFoto(p.original));
-      const grupos = limpiarGrupos(await agrupar(await hojas(fotos), lista), lista, nuevas, uniones);
-      for (const g of grupos) await almacen.guardar("uniones", { ...g, id: crypto.randomUUID(), estado: "pendiente" });
-    } catch (e) { notas.push(`No se han podido buscar prendas repetidas. ${textoError(e)}`); break; }
+      const hojasLista = await hojas(fotos);
+      const r = await insistir(() => agrupar(hojasLista, lista), SIN_REMEDIO);
+      grupos = fusionarGrupos([...grupos, ...limpiarGrupos(r, lista, nuevas, uniones)]);
+    } catch (e) {
+      notas.push(`No se han comparado todas las fotos. ${textoError(e)} Puedes seguir después con «Buscar repetidas».`);
+      entero = false;
+      break;
+    }
   }
+  await intentar(async () => {
+    for (const g of grupos) {
+      // Si alguna ya estaba en una propuesta sin contestar, se amplía esa.
+      const previa = uniones.find((u) => u.estado === "pendiente" && u.ids.some((id) => g.ids.includes(id)));
+      if (previa) previa.ids = [...new Set([...previa.ids, ...g.ids])];
+      await insistir(() => almacen.guardar("uniones", previa || { ...g, id: crypto.randomUUID(), estado: "pendiente" }));
+    }
+    if (entero) for (const id of nuevas) {
+      const p = porId(id);
+      if (p?.id === id) await insistir(() => almacen.guardar("prendas", { ...p, comparada: true }));
+    }
+  });
   const n = pendientesDeUnir().length;
   if (n) notas.push(`Posibles prendas repetidas: ${n}. Confirma si son la misma.`);
 }
 
-async function revisarFotos() {
-  if (ocupado) return;
-  ocupado = true;
-  pintarBotonEtiquetar();
-  const lista = [], notas = [];
-  progreso("Preparando las fotos");
-  try {
-    for (const prenda of prendas.filter((p) => p.categoria && !p.revisada)) lista.push({ prenda, foto: await leerFoto(prenda.original) });
-    await etiquetarTodas(lista, notas);
-  } catch { notas.push("No se han podido leer las fotos guardadas."); }
-  ocupado = false;
-  progreso("");
-  avisar(notas.join("\n") || "Recortes revisados.");
-  pintarBotonEtiquetar();
-}
-
-async function etiquetarPendientes() {
+/** Clasifica las prendas que diga `cuales` y busca repetidas entre lo que falte por comparar. */
+async function repasar(cuales, comparar, sinNotas = "") {
   if (ocupado) return;
   ocupado = true;
   pintarBotonEtiquetar();
   const notas = [];
   progreso("Preparando las fotos");
-  try {
-    const lista = [];
-    for (const prenda of prendas.filter((p) => !p.categoria))
-      lista.push({ prenda, foto: await leerFoto(prenda.original) });
-    await etiquetarTodas(lista, notas);
-  } catch { notas.push("No se han podido leer las fotos guardadas."); }
-  ocupado = false;
-  progreso("");
-  avisar(notas.join("\n"));
-  pintarBotonEtiquetar();
+  const bien = await etiquetarTodas(prendas.filter(cuales).map((prenda) => ({ prenda })), notas);
+  if (bien && comparar) await buscarRepetidas(notas);
+  terminar(notas.join("\n") || sinNotas);
 }
+const revisarFotos = () => repasar((p) => p.categoria && !p.revisada, false, "Recortes revisados.");
+const etiquetarPendientes = () => repasar((p) => !p.categoria, true);
+const compararPendientes = () => repasar(() => false, true, "No hay prendas repetidas.");
 
 // ---------- Uniones ----------
 const deUnion = (u) => reales(u.ids);
@@ -310,7 +364,7 @@ async function importarVideo(archivo) {
     const bien = await intentar(async () => {
       const guardadas = [];
       for (const { foto, caja } of vistas) {
-        const r = await procesar(await recortarCaja(imagenes[foto], caja));
+        const r = await procesar(await recortarCaja(await corregirLuz(imagenes[foto]), caja), { luz: false });
         guardadas.push({ original: await almacen.subirFoto(r.original), recorte: r.recorte ? await almacen.subirFoto(r.recorte) : "" });
       }
       const [primera, ...otras] = guardadas;
@@ -600,6 +654,8 @@ function preparar() {
   addEventListener("dragover", (e) => e.preventDefault());
   addEventListener("drop", async (e) => { e.preventDefault(); const f = await soltados(e.dataTransfer); if (f.length) importar(f); });
   $("b-etiquetar").onclick = etiquetarPendientes;
+  $("b-repetidas").onclick = compararPendientes;
+  addEventListener("beforeunload", (e) => { if (ocupado) e.preventDefault(); });
   for (const id of ["f-buscar", "f-color", "f-temporada"]) $(id).oninput = pintarArmario;
   alPulsar("barras", "prenda", (id, b) => abrirFicha(porId(id), b.dataset.foto, Boolean(b.dataset.entera)));
   alPulsar("modos", "modo", (m) => { modo = m; pintarArmario(); });
@@ -638,8 +694,7 @@ function preparar() {
     if (b.dataset.unionAccion === "todas") await unirTodas();
     else await resolverUnion(b.closest("[data-union]").dataset.union, b.dataset.unionAccion);
     ocupado = false;
-    pintarUniones();
-    pintarBotonEtiquetar();
+    pintarTodo();
   });
   $("ficha").onclose = cerrarFicha;
 
@@ -706,6 +761,12 @@ async function soltados(dt) {
 }
 
 // ---------- Arranque ----------
+let repintar = 0;
+function pintarTodo() {
+  clearTimeout(repintar);
+  repintar = 0;
+  pintarUniones(); pintarDudas(); pintarArmario(); pintarCrear(); pintarOutfits(); pintarBotonEtiquetar();
+}
 async function arrancar(estado = {}) {
   modo = estado.modo || modo;
   borrador = estado.borrador || [];
@@ -723,7 +784,9 @@ async function arrancar(estado = {}) {
     listos.add(col);
     if (listos.size < 3) return;
     if (!cargado) { cargado = true; clearTimeout(lento); avisar(""); abrirModista(); }
-    pintarUniones(); pintarDudas(); pintarArmario(); pintarCrear(); pintarOutfits(); pintarBotonEtiquetar();
+    // Durante una carga llegan muchos cambios seguidos: se pintan juntos.
+    if (!ocupado) pintarTodo();
+    else repintar ||= setTimeout(pintarTodo, 1500);
   };
   const fallo = () => { clearTimeout(lento); avisar("Se ha perdido la conexión con el armario. Recarga la página."); };
   try {

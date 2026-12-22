@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { armonia, componer, fotoSuelta, fotosPuestas, hacerPrincipal, haySuelta, marcarPuesta, limpiarAjuste, limpiarEtiquetas, limpiarGrupos, limpiarHallazgos, nombreColor, ponerPrenda, separar, sugerir, unir } from "../app/js/modelo.js";
+import { armonia, compensarLuz, componer, fotoSuelta, fotosPuestas, hacerPrincipal, haySuelta, marcarPuesta, limpiarAjuste, limpiarEtiquetas, limpiarGrupos, limpiarHallazgos, nombreColor, ponerPrenda, separar, sugerir, tandasPorComparar, unir, fusionarGrupos } from "../app/js/modelo.js";
 
 let n = 0;
 const prenda = (categoria, mas = {}) => ({ id: `p${n++}`, categoria, color: "negro", estilos: ["casual"], temporadas: [], ...mas });
@@ -138,4 +138,32 @@ test("relaciona las fotos sueltas y puestas de una prenda", () => {
 test("al agrupar, la principal es la foto de la prenda sola", () => {
   const lista = [{ id: "w", puesta: true }, { id: "s" }];
   assert.equal(limpiarGrupos([{ prendas: [0, 1], principal: 0 }], lista, new Set(["w"]), [])[0].principal, "s");
+});
+
+test("compensa la luz cálida y deja en paz la neutra", () => {
+  const foto = (rgb) => { const px = []; for (let i = 0; i < 400; i++) px.push(...rgb, 255); return px; };
+  const [r, g, b] = compensarLuz(foto([210, 185, 160]), 20);
+  const antes = 210 - 160, despues = r[210] - b[160];
+  assert.ok(despues < antes / 2 && despues > 0, `diferencia ${despues}`);
+  assert.ok(Math.abs(g[185] - 185) < 8, "no cambia el brillo");
+  assert.equal(r[0], 0);
+  assert.equal(compensarLuz(foto([200, 200, 200]), 20), null);
+  assert.equal(compensarLuz(foto([200, 30, 30]), 20), null, "un fondo rojo no es un blanco mal iluminado");
+});
+
+test("en una tanda grande, cada prenda nueva se compara con todas", () => {
+  const viejas = Array.from({ length: 30 }, () => prenda("capa")), nuevas = Array.from({ length: 50 }, () => prenda("arriba"));
+  const ids = new Set(nuevas.map((p) => p.id)), vistos = new Set();
+  const tandas = tandasPorComparar([...viejas, ...nuevas, prenda("abajo")], ids, 36);
+  for (const t of tandas) {
+    assert.ok(t.length <= 36);
+    for (const a of t) for (const b of t) vistos.add(`${a.id} ${b.id}`);
+  }
+  for (const a of nuevas) for (const b of [...viejas, ...nuevas]) assert.ok(vistos.has(`${a.id} ${b.id}`));
+  assert.equal(tandasPorComparar(viejas, ids, 36).length, 0);
+});
+
+test("junta los grupos que comparten prendas", () => {
+  const r = fusionarGrupos([{ ids: ["a", "b"], principal: "a" }, { ids: ["c", "d"], principal: "c" }, { ids: ["b", "c"], principal: "b" }]);
+  assert.deepEqual(r, [{ ids: ["a", "b", "c", "d"], principal: "a" }]);
 });

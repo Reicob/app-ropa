@@ -8,6 +8,8 @@ Armario virtual: grabas un vídeo de tu ropa o cargas fotos, la app encuentra la
 - **Fotos.** Cada foto se reduce, se recorta en el propio dispositivo y se cuelga en su categoría. Volver a cargar la misma carpeta solo añade las fotos nuevas.
 - **Varias fotos por prenda.** La app compara las fotos nuevas con el armario y propone unir las que muestran la misma prenda, sola o puesta. Nada se une sin confirmarlo, y se puede separar después desde la ficha.
 - **Sueltas y puestas.** El armario se ve de las dos formas: cada prenda sola, o cada foto puesta junto a la prenda a la que corresponde. Los outfits usan siempre la imagen sin nadie dentro.
+- **Color.** La app compensa el tono de la luz tomando como blanco el fondo de la foto. La foto original no cambia y el color se puede corregir a mano.
+- **Tandas grandes.** Cada foto se guarda en cuanto se recorta. Si la carga se corta, se vuelven a elegir las mismas fotos y se saltan las que ya están.
 - **Clasificación.** Claude pone nombre, categoría, color, estilo y temporada. Todo se puede corregir tocando la prenda.
 - **Outfits.** A mano, con «Combinar por mí» (reglas de color, estilo y temporada, sin IA) o pidiendo ideas a Claude para una ocasión.
 - **Monsieur Hilván.** Un modista francés con monóculo que conoce el armario: propone conjuntos, opina del outfit en curso y resuelve dudas de costura. Se le puede adjuntar una foto. La charla se guarda y se puede borrar.

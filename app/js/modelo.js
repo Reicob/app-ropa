@@ -13,13 +13,14 @@ export const COLORES = {
   negro: "#1b1b1d", blanco: "#ffffff", gris: "#8c8f94", beige: "#d9c6a5", marrón: "#7a4f2e",
   "azul marino": "#1d2b53", azul: "#2f6fde", verde: "#3b8b4e", amarillo: "#f2c230",
   naranja: "#ee7b28", rojo: "#cf2a30", rosa: "#ee8fb0", morado: "#7a4bb0",
+  granate: "#6d1f2c", celeste: "#9cc4e8",
 };
 export const ESTILOS = ["casual", "elegante", "deportivo", "trabajo", "fiesta"];
 export const TEMPORADAS = ["primavera", "verano", "otoño", "invierno"];
 export const MAX_COMPLEMENTOS = 3;
 
 const NEUTROS = new Set(["negro", "blanco", "gris", "beige", "marrón", "azul marino"]);
-const RUEDA = { rojo: 0, naranja: 1, amarillo: 2, verde: 4, azul: 7, morado: 9, rosa: 11 };
+const RUEDA = { rojo: 0, naranja: 1, amarillo: 2, verde: 4, azul: 7, morado: 9, rosa: 11, granate: 0, celeste: 7 };
 const esCategoria = (id) => CATEGORIAS.some((c) => c.id === id);
 
 /** Nombre del color más parecido a un RGB de 0 a 255. */
@@ -31,15 +32,45 @@ export function nombreColor(r, g, b) {
   h *= 60;
   if (v < 0.2) return "negro";
   if (s < 0.13) return v > 0.82 ? "blanco" : v < 0.3 ? "negro" : "gris";
-  if (h >= 190 && h < 260) return v < 0.45 ? (s < 0.25 ? "gris" : "azul marino") : "azul";
+  if (h >= 190 && h < 260) return v < 0.45 ? (s < 0.25 ? "gris" : "azul marino") : v > 0.75 && s < 0.45 ? "celeste" : "azul";
   if (h >= 12 && h < 50 && s < 0.45 && v > 0.65) return "beige";
   if (h >= 10 && h < 50 && v < 0.65) return "marrón";
-  if (h < 12 || h >= 345) return s < 0.5 && v > 0.7 ? "rosa" : "rojo";
+  if (h < 12 || h >= 345) return s < 0.5 && v > 0.7 ? "rosa" : v < 0.5 ? "granate" : "rojo";
   if (h < 40) return "naranja";
   if (h < 68) return "amarillo";
   if (h < 190) return "verde";
   if (h < 300) return "morado";
   return "rosa";
+}
+
+const aLineal = (v) => (v <= 10.3 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+const aSrgb = (v) => 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+
+/**
+ * Tablas para compensar el color de la luz de una foto, o null si no hace falta.
+ * Toma como blanco lo más claro del borde (sábana, pared), que no es la prenda.
+ * Corrige solo una parte, porque ese fondo casi nunca es blanco puro.
+ * `px` son los píxeles RGBA de la foto reducida a `lado` × `lado`.
+ */
+export function compensarLuz(px, lado, fuerza = 0.7) {
+  const margen = lado * 0.18, claros = [];
+  for (let y = 0; y < lado; y++)
+    for (let x = 0; x < lado; x++) {
+      if (x >= margen && x < lado - margen && y >= margen && y < lado - margen) continue;
+      const i = (y * lado + x) * 4, rgb = [px[i], px[i + 1], px[i + 2]];
+      if (Math.max(...rgb) >= 250 || Math.min(...rgb) <= 15) continue; // Quemados o a oscuras.
+      const l = rgb.map(aLineal);
+      if (Math.max(...l) < Math.min(...l) * 4) claros.push(l); // Un fondo de color no sirve de blanco.
+    }
+  if (claros.length < lado) return null;
+  const suma = (l) => l[0] + l[1] + l[2];
+  claros.sort((a, b) => suma(b) - suma(a)).length = Math.ceil(claros.length / 4);
+  const luz = [0, 1, 2].map((k) => claros.map((l) => l[k]).sort((a, b) => a - b)[claros.length >> 1]);
+  const gan = luz.map((v) => Math.min(1.6, Math.max(0.6, luz[1] / v)) ** fuerza);
+  if (gan.every((g) => Math.abs(g - 1) < 0.03)) return null;
+  const brillo = (l) => l[0] * 0.2126 + l[1] * 0.7152 + l[2] * 0.0722;
+  const igual = brillo(luz) / brillo(luz.map((v, k) => v * gan[k]));
+  return gan.map((g) => Uint8ClampedArray.from({ length: 256 }, (_, v) => aSrgb(Math.min(1, aLineal(v) * g * igual))));
 }
 
 /** Convierte en ficha válida lo que devuelva la IA; null si no sirve. */
@@ -175,11 +206,34 @@ export function limpiarAjuste(e) {
 
 const FAMILIAS = [["arriba", "capa", "abrigo", "vestido"], ["abajo"], ["calzado"], ["complemento"]];
 
-/** Prendas entre las que buscar repetidas: las de cada familia con alguna nueva, las nuevas delante. */
-export function familiasPorComparar(prendas, nuevas, max) {
-  return FAMILIAS.map((f) => prendas.filter((p) => f.includes(p.categoria)))
-    .filter((l) => l.length > 1 && l.some((p) => nuevas.has(p.id)))
-    .map((l) => [...l.filter((p) => nuevas.has(p.id)), ...l.filter((p) => !nuevas.has(p.id))].slice(0, max));
+/**
+ * Listas de hasta `max` prendas entre las que buscar repetidas. Si una familia no
+ * cabe en una, se parte en bloques y se cruzan de dos en dos, para que toda prenda
+ * nueva se compare con todas las demás.
+ */
+export function tandasPorComparar(prendas, nuevas, max) {
+  return FAMILIAS.flatMap((f) => {
+    const suyas = prendas.filter((p) => f.includes(p.categoria));
+    const lista = [...suyas.filter((p) => nuevas.has(p.id)), ...suyas.filter((p) => !nuevas.has(p.id))];
+    if (lista.length < 2 || !nuevas.has(lista[0].id)) return [];
+    if (lista.length <= max) return [lista];
+    const mitad = Math.floor(max / 2), bloques = [];
+    for (let i = 0; i < lista.length; i += mitad) bloques.push(lista.slice(i, i + mitad));
+    return bloques.flatMap((a, i) => (nuevas.has(a[0].id) ? bloques.slice(i + 1).map((b) => [...a, ...b]) : []));
+  });
+}
+
+/** Junta los grupos que comparten alguna prenda. Manda la principal del primero. */
+export function fusionarGrupos(grupos) {
+  const salida = [];
+  for (const g of grupos) {
+    const toca = salida.filter((o) => o.ids.some((id) => g.ids.includes(id)));
+    const [base, ...resto] = toca.length ? toca : [{ ...g, ids: [] }];
+    base.ids = [...new Set([base, ...resto, g].flatMap((o) => o.ids))];
+    if (!toca.length) salida.push(base);
+    for (const r of resto) salida.splice(salida.indexOf(r), 1);
+  }
+  return salida;
 }
 
 /**

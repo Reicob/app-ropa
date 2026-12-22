@@ -12,7 +12,7 @@ export async function prepararIA() {
 export const fotosPorTanda = () => Math.min(maxFotos, 5);
 
 const CAMPOS = `- categoria: ${CATEGORIAS.map((c) => `${c.id} (${c.nombre})`).join(", ")}
-- color, el dominante de la prenda y no del fondo: ${Object.keys(COLORES).join(", ")}
+- color, el dominante de la prenda y no del fondo. Es el color real de la tela, sin el tono que le dé la luz: ${Object.keys(COLORES).join(", ")}
 - estilos, uno o dos: ${ESTILOS.join(", ")}
 - temporadas en las que se lleva: ${TEMPORADAS.join(", ")}`;
 
