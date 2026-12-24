@@ -26,6 +26,9 @@
 .modista .mo-idea button { border: 0; background: none; text-align: left; font-size: 15px; line-height: 1.35; padding: 10px 4px 10px 14px }
 .modista .mo-idea .mo-idea-no { flex: none; width: 44px; padding: 0; text-align: center; font-size: 22px }
 
+/* La idea del día es de la portada; en las demás vistas taparía botones. */
+body:not([data-vista=armario]) .mo-idea { display: none }
+
 .mo-panel { width: 410px; height: min(690px, calc(100dvh - 32px)); display: flex; flex-direction: column; background: var(--mo-fondo); color: var(--mo-tinta); border: 1px solid var(--mo-linea); border-radius: var(--mo-radio); overflow: hidden; box-shadow: 0 12px 40px #0006 }
 .mo-cabecera { flex: none; display: flex; align-items: flex-end; gap: 12px; height: 116px; padding: 0 10px 0 14px; background: var(--mo-pared); color: #2b1020 }
 .mo-retrato { flex: none; width: 112px; height: 112px }

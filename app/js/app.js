@@ -9,6 +9,7 @@ import { abrirAlmacen } from "./datos.js";
 import { corregirLuz, girar, hojas, huella, procesar, recortarDentro } from "./fotos.js";
 import { fotogramas, recortarCaja } from "./video.js";
 import { agrupar, buscarPrendas, etiquetar, fotosPorTanda, prepararIA, proponer, textoError } from "./ia.js";
+import { montarCompras } from "./compras.js";
 import { montarTallas } from "./tallas.js";
 import { montarModista } from "./modista.js";
 
@@ -692,7 +693,7 @@ const alPulsar = (id, atributo, f) => $(id).addEventListener("click", (ev) => {
   if (b) f(b.dataset[atributo], b);
 });
 function navegar() {
-  const v = ["armario", "crear", "outfits"].find((x) => `#${x}` === location.hash) || "armario";
+  const v = ["armario", "crear", "outfits", "compras"].find((x) => `#${x}` === location.hash) || "armario";
   document.body.dataset.vista = v;
   for (const s of document.querySelectorAll("main > section")) s.hidden = s.id !== `v-${v}`;
   for (const a of document.querySelectorAll("nav a"))
@@ -871,6 +872,7 @@ async function arrancar(estado = {}) {
   const fallo = () => { clearTimeout(lento); avisar("Se ha perdido la conexión con el armario. Recarga la página."); };
   try {
     almacen = await abrirAlmacen();
+    montarCompras({ almacen, esc, guardar: (doc) => intentar(() => almacen.guardar("compras", doc)), alFallar: fallo });
     montarTallas(almacen, (doc) => intentar(() => almacen.guardar("perfil", doc)), fallo);
     almacen.escuchar("prendas", recibir("prendas", (d) => {
       d.sort((a, b) => b.creada - a.creada);
