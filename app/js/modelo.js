@@ -360,7 +360,40 @@ export const haySuelta = (p) => fotosDe(p).some((f) => !f.puesta);
 /** Cambia si en una foto (la principal o una de las vistas) la prenda sale puesta. */
 export const marcarPuesta = (p, id, puesta) => (id
   ? { ...p, vistas: p.vistas.map((v) => (v.id === id ? { ...v, puesta, limpia: false } : v)) }
-  : { ...p, puesta, limpia: false });
+  : { ...p, puesta, limpia: false, ...(puesta ? { revisada: false } : {}) }); // Hay que volver a recortarla.
+
+/** Texto para buscar: sin tildes ni mayúsculas. */
+export const sinTildes = (t) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/** Los campos de `ahora` que no valen lo mismo que en `antes`. */
+export const soloCambios = (antes, ahora) =>
+  Object.fromEntries(Object.entries(ahora).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(antes[k])));
+
+/** Lo que falta por poner en `ahora` de una ficha pedida cuando la prenda estaba como en `antes`: lo tocado a mano manda. */
+export const fichaPendiente = (ficha, antes, ahora) => {
+  if (ahora.categoria) return {};
+  const tocado = soloCambios(antes, ahora);
+  return Object.fromEntries(Object.entries(ficha).filter(([k]) => !(k in tocado)));
+};
+
+/**
+ * Clasificar y recortar tarda, y mientras tanto la prenda se puede editar, unir o
+ * eliminar. Aplica el resultado sobre cómo está ahora en `prendas`: la `ficha`, si
+ * sigue sin clasificar, y las `fotos`, si son de la misma imagen que se leyó en `previa`.
+ * Devuelve la prenda que hay que guardar (null si ya no existe) y si las fotos se han usado.
+ */
+export function aplicarAjuste(prendas, previa, fotos, ficha = {}) {
+  let usadas = false;
+  const poner = (p) => {
+    usadas = p.original === previa.original && p.recorte === previa.recorte && Boolean(p.puesta) === Boolean(previa.puesta);
+    return { ...p, ...fichaPendiente(ficha, previa, p), ...(usadas ? fotos : {}) };
+  };
+  const suya = prendas.find((p) => p.id === previa.id);
+  const duena = !suya && prendas.find((p) => p.vistas?.some((v) => v.id === previa.id));
+  const prenda = suya ? poner(suya)
+    : duena ? { ...duena, vistas: duena.vistas.map((v) => (v.id === previa.id ? poner(v) : v)) } : null;
+  return { prenda, usadas };
+}
 
 const DE_FOTO = ["original", "recorte", "conFondo", "revisada", "puesta", "limpia"];
 /** Cambia la foto principal por la de una de sus vistas. */

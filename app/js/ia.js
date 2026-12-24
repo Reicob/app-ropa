@@ -34,7 +34,8 @@ ${CAMPOS}
 - giro: grados en sentido horario (0, 90, 180 o 270) que hay que girar la foto para que el cuello o la cintura de la prenda quede arriba
 - caja: rectángulo ajustado que encierra solo la prenda, sin cabeza, manos ni pies, en milésimas del ancho (x) y del alto (y) de la foto, con el origen arriba a la izquierda
 Si hay una persona, la prenda principal es la que más destaca: ignora la ropa interior y los calcetines.`,
-    { images: fotos },
+    // Sin caché: si una foto no se reconoce, volver a pulsar tiene que preguntar de nuevo.
+    { images: fotos, cache: false },
   );
   return fotos.map((_, i) => {
     const e = Array.isArray(r) ? r[i] : null;
@@ -120,5 +121,7 @@ export function textoError(e) {
     sampling_disabled: "Claude no está disponible para tu cuenta en esta página.",
     rate_limited: "Has llegado al límite de uso de Claude. Prueba más tarde.",
     session_expired: "Tu sesión ha caducado. Vuelve a entrar en Claude.",
+    quota_exceeded: "El almacén está lleno. Elimina prendas que ya no uses para seguir guardando.",
+    quota_or_state: "El almacén está lleno. Elimina prendas que ya no uses para seguir guardando.",
   }[e?.code] || "Claude no ha podido responder. Prueba otra vez.";
 }

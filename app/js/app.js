@@ -1,7 +1,7 @@
 import {
-  CALORES, CATEGORIAS, COLORES, CORTES, CUELLOS, ESTILOS, GROSORES, TEMPORADAS, choques, componer, fotoSuelta, fotosPuestas, fusionarGrupos,
-  hacerPrincipal, haySuelta, limpiarGrupos, marcarPuesta, ponerPrenda, rasgosDe, separar, sinModelo, sugerir, tandasPorComparar,
-  tieneRasgos, unir,
+  CALORES, CATEGORIAS, COLORES, CORTES, CUELLOS, ESTILOS, GROSORES, TEMPORADAS, aplicarAjuste, choques, componer, fichaPendiente, fotoSuelta, fotosPuestas, fusionarGrupos,
+  hacerPrincipal, haySuelta, limpiarGrupos, marcarPuesta, ponerPrenda, rasgosDe, separar, sinModelo, sinTildes, soloCambios, sugerir,
+  tandasPorComparar, tieneRasgos, unir,
 } from "./modelo.js";
 import { CORTES_ABAJO, CORTES_CALZADO, DIBUJOS, MAX_ACENTOS, disenoDe, llevaCorte } from "./estilo.js";
 import { crearPortada, fondo } from "./portada.js";
@@ -71,9 +71,9 @@ function pintarArmario() {
   $("modos").hidden = !llevadas && modo === "sueltas";
   for (const b of $("modos").children) b.setAttribute("aria-pressed", b.dataset.modo === modo);
   if (!prendas.length) { $("barras").innerHTML = pendientes.length ? "" : VACIO; return; }
-  const q = $("f-buscar").value.trim().toLowerCase(), color = $("f-color").value, temp = $("f-temporada").value;
+  const q = sinTildes($("f-buscar").value.trim()), color = $("f-color").value, temp = $("f-temporada").value;
   const vistas = prendas.filter((p) =>
-    (!q || p.nombre.toLowerCase().includes(q)) && (!color || p.color === color) &&
+    (!q || sinTildes(p.nombre).includes(q)) && (!color || p.color === color) &&
     (!temp || !p.temporadas?.length || p.temporadas.includes(temp)));
   const bloque = (id, nombre, lista) => !lista.length ? "" :
     `<div class="seccion" id="s-${id}"><h2>${nombre} <span>${lista.length}</span></h2><div class="colgadas${lista.length > 4 ? " grande" : ""}">${lista.map((p) =>
@@ -193,22 +193,35 @@ function terminar(texto) {
 
 // Sin permiso, sin cuota o sin sesión, repetir la petición no sirve de nada.
 const SIN_REMEDIO = ["not_granted", "sampling_disabled", "rate_limited", "session_expired"];
+// Fallos de esas fotos en concreto: las demás tandas pueden seguir.
+const DE_LA_TANDA = ["image_rejected", "refused", "empty_completion"];
 /** Clasifica hasta `fotosPorTanda()` prendas. No lanza: lo que falle queda contado en `cuenta`. */
 async function etiquetarTanda(lista, cuenta) {
   if (cuenta.error) { cuenta.sin += lista.length; return; }
-  try {
-    const fotos = await Promise.all(lista.map(async (t) => corregirLuz(t.foto || await leerFoto(t.prenda.original))));
-    const fichas = await insistir(() => etiquetar(fotos), SIN_REMEDIO);
-    for (const [j, { ficha, ajuste }] of fichas.entries()) {
-      const actual = porId(lista[j].prenda.id);
-      if (!ficha) { cuenta.sin++; continue; }
-      if (!actual) continue;
-      await ajustar({ ...actual, ...(actual.categoria ? {} : ficha) }, ajuste);
-    }
-  } catch (e) {
+  const legibles = [];
+  for (const { prenda, foto } of lista) {
+    try { legibles.push({ prenda, foto: await corregirLuz(foto || await leerFoto(prenda.original)) }); }
+    catch (e) { console.warn("Leer foto:", e); cuenta.sin++; }
+  }
+  if (!legibles.length) return;
+  let fichas;
+  try { fichas = await insistir(() => etiquetar(legibles.map((l) => l.foto)), [...SIN_REMEDIO, ...DE_LA_TANDA]); }
+  catch (e) {
     console.warn("Clasificar:", e);
-    cuenta.sin += lista.length;
-    if (e?.code !== "invalid_json") cuenta.error = e;
+    cuenta.sin += legibles.length;
+    if (e?.code !== "invalid_json" && !DE_LA_TANDA.includes(e?.code)) cuenta.error = e;
+    return;
+  }
+  for (const [j, { ficha, ajuste }] of fichas.entries()) {
+    if (!ficha) { cuenta.sin++; continue; }
+    const actual = prendas.find((p) => p.id === legibles[j].prenda.id);
+    if (!actual) continue;
+    try { await ajustar(actual, ajuste, fichaPendiente(ficha, legibles[j].prenda, actual)); }
+    catch (e) {
+      console.warn("Ajustar:", e);
+      cuenta.sin++;
+      if (LLENO.includes(e?.code)) cuenta.error = e;
+    }
   }
 }
 function anotarEtiquetado({ sin, error }, notas) {
@@ -225,11 +238,19 @@ async function etiquetarTodas(lista, notas) {
   return !cuenta.error;
 }
 
-const leerFoto = async (ref) => (await fetch(almacen.urlFoto(ref))).blob();
+async function leerFoto(ref) {
+  const r = await fetch(almacen.urlFoto(ref));
+  if (!r.ok) throw new Error(`Foto no disponible: ${r.status}`);
+  return r.blob();
+}
 
-/** Endereza la foto o recorta solo la prenda, guarda el resultado y retira los archivos que sustituye. */
-async function ajustar(prenda, { giro = 0, caja = null, puesta = Boolean(caja) || Boolean(prenda.puesta) }) {
-  const nueva = { ...prenda, puesta, revisada: true };
+/**
+ * Endereza la foto o recorta solo la prenda, guarda el resultado y retira los archivos
+ * que sustituye. `ficha` son las etiquetas, para una prenda sin clasificar. Devuelve la
+ * prenda guardada, o null si se ha eliminado mientras tanto.
+ */
+async function ajustar(prenda, { giro = 0, caja = null, puesta = Boolean(caja) || Boolean(prenda.puesta) }, ficha) {
+  const nueva = { puesta, revisada: true, original: prenda.original, recorte: prenda.recorte };
   if (giro) {
     nueva.original = await almacen.subirFoto(await girar(await leerFoto(prenda.original), giro));
     if (prenda.recorte) nueva.recorte = await almacen.subirFoto(await girar(await leerFoto(prenda.recorte), giro));
@@ -239,9 +260,12 @@ async function ajustar(prenda, { giro = 0, caja = null, puesta = Boolean(caja) |
   }
   // Una foto puesta sin recortar no sirve para los outfits: se puede volver a intentar.
   if (nueva.puesta && !nueva.limpia) nueva.revisada = false;
-  await almacen.guardar("prendas", nueva);
-  for (const k of ["original", "recorte"]) if (prenda[k] && prenda[k] !== nueva[k]) await almacen.borrarFoto(prenda[k]).catch(() => {});
-  return nueva;
+  const { prenda: guardar, usadas } = aplicarAjuste(prendas, prenda, nueva, ficha);
+  if (guardar) await almacen.guardar("prendas", guardar);
+  // Sobran las fotos sustituidas o, si la prenda ha cambiado entretanto, las recién hechas.
+  const [sobran, quedan] = usadas ? [prenda, nueva] : [nueva, prenda];
+  for (const k of ["original", "recorte"]) if (sobran[k] && sobran[k] !== quedan[k]) await almacen.borrarFoto(sobran[k]).catch(() => {});
+  return guardar;
 }
 
 const sinComparar = () => prendas.filter((p) => p.categoria && !p.comparada);
@@ -409,7 +433,7 @@ ${p.repetida ? `<p>Se parece a una que ya tienes: ${esc(p.repetida)}</p>` : ""}
 <p><a href="${esc(buscar(p))}" target="_blank" rel="noopener">Buscar una igual en Google</a></p></div>`).join("")}</div></div>`;
 }
 const borrarFotos = async (vistas) => {
-  for (const ref of vistas.flatMap((v) => [v.original, v.recorte])) if (ref) await almacen.borrarFoto(ref);
+  for (const ref of vistas.flatMap((v) => [v.original, v.recorte])) if (ref) await almacen.borrarFoto(ref).catch((e) => console.warn("Borrar foto:", e));
 };
 let cambiandoFoto = null;
 async function resolverDuda(id, accion) {
@@ -467,12 +491,12 @@ function verFotoFicha() {
 async function cambiarFicha(f) {
   const botones = document.querySelectorAll("#ficha button");
   botones.forEach((b) => { b.disabled = true; });
-  const p = abierta;
+  const antes = abierta;
   await intentar(async () => {
-    const nueva = await f(p);
-    if (abierta !== p) return;
+    const nueva = await f(prendas.find((p) => p.id === antes.id) || antes);
+    if (abierta !== antes || !nueva) return;
     abierta = nueva;
-    $("p-fondo").checked = Boolean(nueva.conFondo);
+    $("p-fondo").checked = fichaInicial.conFondo = Boolean(nueva.conFondo);
     vista = "";
   });
   botones.forEach((b) => { b.disabled = false; });
@@ -503,6 +527,15 @@ const leerDiseno = () => ({
   acentos: [...new Set(Array.from({ length: MAX_ACENTOS }, (_, i) => $(`p-acento${i}`).value))].filter((c) => c && c !== $("p-color").value),
   ...(llevaCorte($("p-categoria").value) ? { corte: $("p-corte-abajo").value } : {}),
 });
+const leerFicha = () => {
+  const marcadas = (campo) => [...document.querySelectorAll(`#ficha [name=${campo}]:checked`)].map((e) => e.value);
+  return {
+    nombre: $("p-nombre").value.trim(), categoria: $("p-categoria").value, color: $("p-color").value,
+    estilos: marcadas("estilos"), temporadas: marcadas("temporadas"), conFondo: $("p-fondo").checked,
+    ...(tieneRasgos($("p-categoria").value) ? { rasgos: leerRasgos() } : {}), ...leerDiseno(),
+  };
+};
+let fichaInicial = {}; // Lo que ponía la ficha al abrirla, para guardar solo lo que se toque.
 /** `foto` es el id de una de sus vistas, "" para la principal o "suelta" para la que la enseña sola. */
 function abrirFicha(p, foto = "", completa = false) {
   abierta = p;
@@ -520,6 +553,7 @@ function abrirFicha(p, foto = "", completa = false) {
   vista = foto === "suelta" ? (suelta === p ? "" : suelta.id) : foto;
   opcionesUnir();
   verFotoFicha();
+  fichaInicial = leerFicha();
   $("ficha").returnValue = "";
   $("ficha").showModal();
 }
@@ -527,12 +561,11 @@ async function cerrarFicha() {
   const accion = $("ficha").returnValue, p = abierta;
   abierta = null;
   if (!p || !["guardar", "usar"].includes(accion)) return;
-  const marcadas = (campo) => [...document.querySelectorAll(`#ficha [name=${campo}]:checked`)].map((e) => e.value);
-  const cambiada = {
-    ...p, nombre: $("p-nombre").value.trim() || p.nombre, categoria: $("p-categoria").value, color: $("p-color").value,
-    estilos: marcadas("estilos"), temporadas: marcadas("temporadas"), conFondo: $("p-fondo").checked,
-    ...(tieneRasgos($("p-categoria").value) ? { rasgos: leerRasgos() } : {}), ...leerDiseno(),
-  };
+  // Mientras la ficha estaba abierta, Claude ha podido clasificar la prenda o cambiar su foto.
+  const actual = prendas.find((x) => x.id === p.id);
+  if (!actual) return avisar("Esa prenda ya no está en el armario.");
+  const cambiada = { ...actual, ...soloCambios(fichaInicial, leerFicha()) };
+  cambiada.nombre ||= actual.nombre;
   if (!(await intentar(() => almacen.guardar("prendas", cambiada))) || accion !== "usar") return;
   if (!cambiada.categoria) return avisar("Elige una categoría para poder usarla en un outfit.");
   borrador = ponerPrenda(puestas().filter((x) => x.id !== p.id), cambiada).map((x) => x.id);
@@ -560,6 +593,9 @@ const tableroHTML = (lista, etiqueta) => componer(lista).map(({ prenda, caja: [x
 function pintarCrear() {
   if (!cargado) return;
   const o = puestas();
+  // Si una prenda se ha unido a otra, desde aquí cuenta la que la contiene.
+  borrador = o.map((p) => p.id);
+  fijas = new Set(reales([...fijas]).map((p) => p.id));
   $("tablero").innerHTML = o.length ? tableroHTML(o, "button")
     : `<p>${prendas.some((p) => p.categoria) ? "Elige prendas o pulsa «Combinar por mí»." : "Añade y clasifica prendas en el armario para empezar."}</p>`;
   $("puestas").innerHTML = o.map((p) =>
