@@ -69,6 +69,7 @@ export async function montarModista({ almacen, datos, porId, imagen, leerFoto, v
   const panel = $(".mo-panel"), charla = $(".mo-charla"), caja = $("#mo-texto");
 
   let mensajes = [], guardada = 0, peticion = null, adjunta = null, fallo = null, sugeridas = [];
+  let cargada = false, vaciada = false; // Hasta leer la charla guardada no se escribe, para no pisarla.
 
   // ---------- Pintar ----------
   function burbuja(m) {
@@ -137,6 +138,7 @@ export async function montarModista({ almacen, datos, porId, imagen, leerFoto, v
 
   // ---------- Conversar ----------
   async function guardar() {
+    if (!cargada) return;
     mensajes = mensajes.slice(-MAX_MENSAJES);
     guardada = Date.now();
     try { await almacen.guardar("modista", { id: CHARLA, mensajes, guardada }); }
@@ -241,6 +243,7 @@ export async function montarModista({ almacen, datos, porId, imagen, leerFoto, v
     peticion?.abort();
     peticion = fallo = null;
     mensajes = [];
+    vaciada = true;
     guardar();
     pintar();
     pintarEnvio();
@@ -258,8 +261,19 @@ export async function montarModista({ almacen, datos, porId, imagen, leerFoto, v
   $(".mo-idea-no").onclick = () => { recordar.guardar(hoy); $(".mo-idea").hidden = true; };
   $(".mo-idea").hidden = recordar.leer() === hoy || !idea();
 
-  almacen.escuchar("modista", (docs) => {
+  almacen.escuchar("modista", (docs, deCache) => {
     const doc = docs.find((d) => d.id === CHARLA);
+    if (!cargada) {
+      if (deCache) return;
+      cargada = true;
+      // Lo que se haya dicho mientras cargaba va detrás de lo que ya había.
+      const nuevos = mensajes;
+      mensajes = [...(vaciada ? [] : doc?.mensajes || []), ...nuevos];
+      guardada = doc?.guardada || 0;
+      if (nuevos.length || vaciada) guardar();
+      if (!peticion) pintar();
+      return;
+    }
     if (!doc || peticion || doc.guardada <= guardada) return;
     guardada = doc.guardada;
     mensajes = doc.mensajes || [];

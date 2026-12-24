@@ -5,7 +5,7 @@ ort.env.wasm.wasmPaths = new URL("../vendor/", self.location.href).href;
 
 const LADO = 320, MEDIA = [0.485, 0.456, 0.406], DESV = [0.229, 0.224, 0.225];
 let sesion;
-function abrir() {
+async function abrir() {
   if (!sesion) {
     importScripts("../vendor/u2netp.js");
     sesion = ort.InferenceSession.create(Uint8Array.from(atob(self.U2NETP), (c) => c.charCodeAt(0)), {
@@ -13,7 +13,8 @@ function abrir() {
     });
     self.U2NETP = "";
   }
-  return sesion;
+  // Si falla, por ejemplo por falta de memoria, la siguiente foto lo vuelve a intentar.
+  try { return await sesion; } catch (e) { sesion = null; throw e; }
 }
 
 async function mascara(foto) {
