@@ -18,6 +18,7 @@
     <a href="#crear"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V10a6 6 0 0 1 12 0v11zM4 21h16M9.5 15.5l4-5"/></svg>Crear outfit</a>
     <a href="#outfits"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h12V21l-6-4.5L6 21z"/></svg>Guardados</a>
   </nav>
+  <button id="b-tallas" hidden>Mis tallas</button>
   <claude-header></claude-header>
 </header>
 <p id="aviso" role="status" hidden></p>
@@ -159,6 +160,32 @@
         <button value="cerrar" formnovalidate>Cancelar</button>
         <button type="button" id="p-borrar" class="peligro">Eliminar</button>
       </div>
+    </div>
+  </form>
+</dialog>
+<dialog id="tallas" aria-labelledby="t-titulo">
+  <form>
+    <h2 id="t-titulo">Mis tallas</h2>
+    <p class="nota">Claude las usa para elegir tus compras. Deja en blanco lo que no sepas.</p>
+    <div class="campos">
+      <label>Arriba, ceñido <input name="cenida" maxlength="20" placeholder="Ej.: L"></label>
+      <label>Arriba, suelto <input name="suelta" maxlength="20" placeholder="Ej.: XL"></label>
+      <label>Cintura de vaquero <input name="cintura" maxlength="20" placeholder="Ej.: W33"></label>
+      <label>Largo de vaquero <input name="largo" maxlength="20" placeholder="Ej.: L34"></label>
+      <label>Otros pantalones <input name="pantalon" maxlength="20" placeholder="Ej.: 44 o L"></label>
+      <label>Calzado <input name="calzado" maxlength="20" placeholder="Ej.: 46"></label>
+      <label>Altura en cm <input name="altura" type="number" inputmode="numeric" min="50" max="250"></label>
+    </div>
+    <h3>Tope de precio</h3>
+    <div class="campos">
+      <label>Por prenda, en € <input name="topePrenda" type="number" inputmode="numeric" min="1" max="100000" placeholder="Sin tope"></label>
+      <label>Por semana, en € <input name="topeSemana" type="number" inputmode="numeric" min="1" max="100000" placeholder="Sin tope"></label>
+    </div>
+    <label>Algo más que deba saber <input name="notas" maxlength="300" placeholder="Opcional"></label>
+    <p id="t-error" role="alert" hidden>No se han podido guardar. Prueba otra vez.</p>
+    <div class="barra">
+      <button class="fuerte">Guardar</button>
+      <button type="button" data-cerrar>Cancelar</button>
     </div>
   </form>
 </dialog>

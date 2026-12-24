@@ -9,6 +9,7 @@ import { abrirAlmacen } from "./datos.js";
 import { corregirLuz, girar, hojas, huella, procesar, recortarDentro } from "./fotos.js";
 import { fotogramas, recortarCaja } from "./video.js";
 import { agrupar, buscarPrendas, etiquetar, fotosPorTanda, prepararIA, proponer, textoError } from "./ia.js";
+import { montarTallas } from "./tallas.js";
 import { montarModista } from "./modista.js";
 
 const $ = (id) => document.getElementById(id);
@@ -870,6 +871,7 @@ async function arrancar(estado = {}) {
   const fallo = () => { clearTimeout(lento); avisar("Se ha perdido la conexión con el armario. Recarga la página."); };
   try {
     almacen = await abrirAlmacen();
+    montarTallas(almacen, (doc) => intentar(() => almacen.guardar("perfil", doc)), fallo);
     almacen.escuchar("prendas", recibir("prendas", (d) => {
       d.sort((a, b) => b.creada - a.creada);
       prendas = d.filter((p) => !p.pendiente);

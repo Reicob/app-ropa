@@ -239,6 +239,16 @@ dialog .barra { margin: 12px 0 0 }
 #p-vistas img { width: 100%; height: 66px; display: block; object-fit: contain }
 #p-unir { flex: 1 1 120px }
 
+/* ---------- Tallas ---------- */
+#b-tallas { background: transparent; color: #fff; border-color: #ffffff80; white-space: nowrap }
+#tallas { width: min(560px, calc(100vw - 24px)) }
+#tallas form { display: block; padding: 24px }
+#tallas form > .campos { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; padding: 0; background: none }
+#tallas form > .barra { padding: 0 }
+#tallas .nota { margin: 6px 0 18px }
+#tallas h3 { margin: 6px 0 12px }
+#tallas .campos label { display: flex; flex-direction: column; justify-content: flex-end }
+
 /* ---------- Móvil: la navegación baja al pulgar ---------- */
 @media (max-width: 720px) {
   header { justify-content: space-between; padding-block: 10px }
@@ -276,5 +286,7 @@ dialog .barra { margin: 12px 0 0 }
   dialog form { grid-template-columns: minmax(0, 1fr) }
   dialog form > div { padding: 16px }
   #p-foto { height: 34dvh }
+  #tallas { width: 100% }
+  #tallas form { padding: 20px 16px }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important } }
